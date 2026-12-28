@@ -268,3 +268,12 @@ document.addEventListener('click', (event) => {
   const action = window.UiActions[el.dataset.action];
   if (action) action(el);
 });
+
+// Dismiss page loader (shared by portal and admin pages).
+document.addEventListener('DOMContentLoaded', () => {
+  const loader = document.getElementById('pageLoader');
+  if (loader) {
+    requestAnimationFrame(() => loader.classList.add('loaded'));
+    setTimeout(() => loader.remove(), 500);
+  }
+});

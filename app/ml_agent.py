@@ -14,6 +14,23 @@ MODEL_PATH = Path("data/isolation_forest.joblib")
 MIN_TRAINING_SAMPLES = 20
 FEATURE_NAMES = ("ip_submissions_last_minute", "same_email_seen", "submissions_last_five_minutes", "payload_size_bytes")
 
+# Cache the loaded model in memory to avoid joblib.load per prediction call.
+_model_cache: dict | None = None
+_model_mtime: float = 0.0
+
+
+def _load_model() -> dict | None:
+    """Load the model from disk, using cache if file hasn't changed."""
+    global _model_cache, _model_mtime
+    if not MODEL_PATH.exists():
+        _model_cache = None
+        return None
+    mtime = MODEL_PATH.stat().st_mtime
+    if _model_cache is None or mtime != _model_mtime:
+        _model_cache = joblib.load(MODEL_PATH)
+        _model_mtime = mtime
+    return _model_cache
+
 
 def features_for(db: Session, full_name: str, email: str, ip_address: str, payload_size: int, at: datetime | None = None) -> list[float]:
     at = at or datetime.utcnow()
@@ -41,9 +58,9 @@ def train(db: Session) -> dict:
 
 
 def assess(db: Session, full_name: str, email: str, ip_address: str, payload_size: int, at: datetime | None = None) -> tuple[float | None, str]:
-    if not MODEL_PATH.exists():
+    artifact = _load_model()
+    if artifact is None:
         return None, "not_trained"
-    artifact = joblib.load(MODEL_PATH)
     raw = float(artifact["model"].decision_function([features_for(db, full_name, email, ip_address, payload_size, at)])[0])
     spread = max(artifact["max_raw"] - artifact["min_raw"], 0.001)
     # Lower Isolation Forest decision values are more unusual; 0=normal, 100=very anomalous.

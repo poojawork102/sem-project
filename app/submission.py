@@ -15,10 +15,11 @@ _submission_lock = threading.Lock()
 CAPTCHA_NOTICE = "Simulated: no CAPTCHA challenge is enforced yet; this decision is recorded for admin review only."
 
 
-def process_submission(data: SubmissionIn, db: Session, at: datetime | None = None) -> tuple[DecisionOut, Application]:
+def process_submission(data: SubmissionIn, db: Session, at: datetime | None = None, idempotency_key: str | None = None) -> tuple[DecisionOut, Application]:
     """The single submission pipeline: portal, partner API, seed script and CSV import all use it.
 
-    `at` lets the seed/import scripts replay historical timestamps; live requests leave it None."""
+    `at` lets the seed/import scripts replay historical timestamps; live requests leave it None.
+    `idempotency_key` is stored on the Application for duplicate-submit prevention."""
     now = at or datetime.utcnow()
     payload_bytes = len(json.dumps(data.payload).encode("utf-8"))
     if payload_bytes > MAX_PAYLOAD_BYTES:
@@ -37,7 +38,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     with _submission_lock:
         score, reasons = analyse_submission(db, data.full_name, data.email, data.ip_address, at)
         action = choose_action(score)
-        application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now)
+        application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now, idempotency_key=idempotency_key)
         db.add(application)
         db.flush()
         log = ActivityLog(application_id=application.id, full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, suggested_action=action, final_action=action, reasons=reasons, xgb_prediction=xgb_pred, xgb_confidence=xgb_conf, created_at=now)

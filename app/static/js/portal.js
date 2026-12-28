@@ -317,6 +317,8 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const formData = new FormData(form);
         const payload = Object.fromEntries(formData.entries());
+        // Idempotency key prevents duplicate submissions from double-clicks or retries.
+        payload.idempotency_key = crypto.randomUUID();
 
         const result = await Api.submitApplication(payload);
 

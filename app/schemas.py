@@ -24,6 +24,7 @@ class PortalApplicationIn(BaseModel):
     date_of_birth: str = Field(min_length=8, max_length=20)
     city: str = Field(min_length=2, max_length=100)
     statement: str = Field(min_length=20, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=64, description="Client-generated UUID to prevent duplicate submissions")
 
 
 class ApplicationStatusIn(BaseModel):

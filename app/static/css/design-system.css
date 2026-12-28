@@ -1075,3 +1075,72 @@ textarea.form-control {
 .top-0 { top: 0; }
 .wrap-wrap { flex-wrap: wrap; }
 .z-999 { z-index: 999; }
+
+/* ==========================================================================
+   Page loader & entrance animations
+   ========================================================================== */
+
+/* Full-screen page loader — hidden once JS fires DOMContentLoaded */
+.page-loader {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-main);
+  transition: opacity .4s ease, visibility .4s ease;
+}
+.page-loader.loaded {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.page-loader .loader-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3px solid var(--lavender-200, #DACFFF);
+  border-top-color: var(--brand-purple, #6D4FE0);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Fade-in-up animation for cards and sections */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.animate-fade-in {
+  animation: fadeInUp .45s ease both;
+}
+/* Stagger children: apply .animate-stagger on parent */
+.animate-stagger > * {
+  opacity: 0;
+  animation: fadeInUp .4s ease both;
+}
+.animate-stagger > *:nth-child(1) { animation-delay: .05s; }
+.animate-stagger > *:nth-child(2) { animation-delay: .10s; }
+.animate-stagger > *:nth-child(3) { animation-delay: .15s; }
+.animate-stagger > *:nth-child(4) { animation-delay: .20s; }
+.animate-stagger > *:nth-child(5) { animation-delay: .25s; }
+.animate-stagger > *:nth-child(6) { animation-delay: .30s; }
+.animate-stagger > *:nth-child(7) { animation-delay: .35s; }
+.animate-stagger > *:nth-child(8) { animation-delay: .40s; }
+
+/* Smooth hover lift for cards */
+.card {
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}

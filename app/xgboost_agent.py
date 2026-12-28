@@ -19,6 +19,23 @@ MODEL_PATH = Path("data/xgboost_model.joblib")
 MIN_TRAINING_SAMPLES = 30
 LABEL_MAP = {"allow": 0, "captcha": 1, "block": 2}
 LABEL_NAMES = {v: k for k, v in LABEL_MAP.items()}
+
+# Cache the loaded model in memory to avoid joblib.load per prediction/status call.
+_xgb_cache: dict | None = None
+_xgb_mtime: float = 0.0
+
+
+def _load_model() -> dict | None:
+    """Load the XGBoost model from disk, using cache if file hasn't changed."""
+    global _xgb_cache, _xgb_mtime
+    if not MODEL_PATH.exists():
+        _xgb_cache = None
+        return None
+    mtime = MODEL_PATH.stat().st_mtime
+    if _xgb_cache is None or mtime != _xgb_mtime:
+        _xgb_cache = joblib.load(MODEL_PATH)
+        _xgb_mtime = mtime
+    return _xgb_cache
 FEATURE_NAMES = (
     "ip_submissions_last_minute",
     "same_email_seen",
@@ -179,10 +196,10 @@ def predict(
 
     Returns (predicted_action, confidence) or (None, None) if not trained.
     """
-    if not MODEL_PATH.exists():
+    artifact = _load_model()
+    if artifact is None:
         return None, None
 
-    artifact = joblib.load(MODEL_PATH)
     model = artifact["model"]
     features = np.array([_features_for(db, full_name, email, ip_address, payload_size, program, at)])
     proba = model.predict_proba(features)[0]
@@ -194,10 +211,9 @@ def predict(
 
 def status() -> dict:
     """Return the current model status for the admin dashboard."""
-    if not MODEL_PATH.exists():
+    artifact = _load_model()
+    if artifact is None:
         return {"trained": False, "minimum_samples": MIN_TRAINING_SAMPLES}
-
-    artifact = joblib.load(MODEL_PATH)
     return {
         "trained": True,
         "samples": artifact["samples"],

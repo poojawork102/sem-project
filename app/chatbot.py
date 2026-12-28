@@ -4,6 +4,7 @@ The chatbot queries the database for relevant context, builds a data-aware
 system prompt, and uses Gemini 2.0 Flash to generate helpful responses.
 """
 import logging
+import time
 from datetime import datetime, timedelta
 
 import google.generativeai as genai
@@ -14,6 +15,49 @@ from .config import settings
 from .models import ActivityLog, Application
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Circuit breaker for Gemini API (prevents cascading failures).
+#   States: CLOSED (normal) → OPEN (failing, reject fast) → HALF_OPEN (probe)
+#   After FAILURE_THRESHOLD consecutive failures, opens for OPEN_DURATION seconds.
+# ---------------------------------------------------------------------------
+_CB_FAILURE_THRESHOLD = 3
+_CB_OPEN_DURATION = 60  # seconds
+
+_cb_state = "closed"  # closed | open | half_open
+_cb_failures = 0
+_cb_opened_at: float = 0.0
+
+
+def _cb_before_call() -> str | None:
+    """Return an error message if the circuit is open, else None."""
+    global _cb_state, _cb_failures
+    if _cb_state == "closed":
+        return None
+    if _cb_state == "open":
+        if time.monotonic() - _cb_opened_at >= _CB_OPEN_DURATION:
+            _cb_state = "half_open"
+            return None  # allow one probe
+        return "The AI assistant is temporarily unavailable due to repeated API errors. Please try again in a minute."
+    # half_open — allow the probe request
+    return None
+
+
+def _cb_on_success():
+    """Reset circuit breaker on a successful Gemini response."""
+    global _cb_state, _cb_failures
+    _cb_state = "closed"
+    _cb_failures = 0
+
+
+def _cb_on_failure():
+    """Record a failure; open the circuit if threshold is reached."""
+    global _cb_state, _cb_failures, _cb_opened_at
+    _cb_failures += 1
+    if _cb_failures >= _CB_FAILURE_THRESHOLD:
+        _cb_state = "open"
+        _cb_opened_at = time.monotonic()
+        logger.warning("Gemini circuit breaker OPEN after %d consecutive failures", _cb_failures)
 
 
 def mask_email(email: str) -> str:
@@ -30,19 +74,26 @@ def _gather_context(db: Session, user_message: str) -> str:
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_ago = now - timedelta(days=7)
 
-    # Always include high-level stats
-    total_apps = db.query(func.count(Application.id)).scalar() or 0
-    allow_count = db.query(func.count(Application.id)).filter(Application.status == "allow").scalar() or 0
-    captcha_count = db.query(func.count(Application.id)).filter(Application.status == "captcha").scalar() or 0
-    block_count = db.query(func.count(Application.id)).filter(Application.status == "block").scalar() or 0
-    spam_count = db.query(func.count(Application.id)).filter(Application.confirmed_spam.is_(True)).scalar() or 0
-
-    # Today's stats
-    today_total = db.query(func.count(Application.id)).filter(Application.submitted_at >= today_start).scalar() or 0
-    today_blocked = db.query(func.count(Application.id)).filter(Application.submitted_at >= today_start, Application.status == "block").scalar() or 0
-
-    # Weekly stats
-    week_total = db.query(func.count(Application.id)).filter(Application.submitted_at >= week_ago).scalar() or 0
+    # Fixed N+1: single aggregate query instead of 8 separate COUNT queries.
+    from sqlalchemy import case, and_
+    stats = db.query(
+        func.count(Application.id).label("total"),
+        func.count(case((Application.status == "allow", 1))).label("allow_count"),
+        func.count(case((Application.status == "captcha", 1))).label("captcha_count"),
+        func.count(case((Application.status == "block", 1))).label("block_count"),
+        func.count(case((Application.confirmed_spam.is_(True), 1))).label("spam_count"),
+        func.count(case((Application.submitted_at >= today_start, 1))).label("today_total"),
+        func.count(case((and_(Application.submitted_at >= today_start, Application.status == "block"), 1))).label("today_blocked"),
+        func.count(case((Application.submitted_at >= week_ago, 1))).label("week_total"),
+    ).one()
+    total_apps = stats.total or 0
+    allow_count = stats.allow_count or 0
+    captcha_count = stats.captcha_count or 0
+    block_count = stats.block_count or 0
+    spam_count = stats.spam_count or 0
+    today_total = stats.today_total or 0
+    today_blocked = stats.today_blocked or 0
+    week_total = stats.week_total or 0
 
     # Program distribution
     programs = db.query(Application.program, func.count(Application.id)).group_by(Application.program).order_by(func.count(Application.id).desc()).all()
@@ -178,6 +229,11 @@ def chat_with_gemini(message: str, history: list[dict], db: Session) -> dict:
             "source": "system",
         }
 
+    # Circuit breaker check — fail fast if Gemini has been down.
+    cb_error = _cb_before_call()
+    if cb_error:
+        return {"response": cb_error, "source": "error"}
+
     genai.configure(api_key=settings.gemini_api_key)
 
     # Gather fresh data context
@@ -209,11 +265,13 @@ Admin's question: {message}"""
 
     try:
         response = chat.send_message(prompt)
+        _cb_on_success()
         return {
             "response": response.text,
             "source": "gemini",
         }
     except Exception as exc:
+        _cb_on_failure()
         # Log the detail server-side only; the browser gets a generic message.
         logger.warning("Gemini request failed: %s", type(exc).__name__)
         message_text = str(exc).upper()

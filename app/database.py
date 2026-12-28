@@ -41,3 +41,5 @@ def ensure_schema() -> None:
             connection.execute(text("ALTER TABLE applications ADD COLUMN phone VARCHAR(32) DEFAULT ''"))
         if "program" not in app_columns:
             connection.execute(text("ALTER TABLE applications ADD COLUMN program VARCHAR(120) DEFAULT ''"))
+        if "idempotency_key" not in app_columns:
+            connection.execute(text("ALTER TABLE applications ADD COLUMN idempotency_key VARCHAR(64)"))

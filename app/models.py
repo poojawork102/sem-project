@@ -26,6 +26,7 @@ class Application(Base):
     status: Mapped[str] = mapped_column(String(24), default=Action.ALLOW.value)
     payload: Mapped[str] = mapped_column(Text, default="{}")
     confirmed_spam: Mapped[bool] = mapped_column(Boolean, default=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True, index=True)
 
 
 class ActivityLog(Base):

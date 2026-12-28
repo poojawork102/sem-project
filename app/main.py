@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from .config import settings, validate_secrets
 from .ratelimit import RateLimiter
 from .database import ensure_schema, get_db
-from .submission import process_submission
+from .submission import CAPTCHA_NOTICE, process_submission
 from .models import Action, ActivityLog, Application
 from .reports import daily_csv, summary, weekly_trend_png
 from .scheduler import scheduler, start_scheduler
@@ -127,8 +127,24 @@ def assess_submission(data: SubmissionIn, _key: str = Depends(require_submission
 
 @app.post("/v1/portal/applications", response_model=PortalDecisionOut)
 def submit_portal_application(data: PortalApplicationIn, request: Request, db: Session = Depends(get_db)):
-    payload = data.model_dump(exclude={"full_name", "email"})
-    decision, application = process_submission(SubmissionIn(full_name=data.full_name, email=data.email, ip_address=client_ip(request), payload=payload), db)
+    # Idempotency: if the client sent the same key before, return the original result.
+    # This prevents duplicate submissions from double-clicks or network retries.
+    if data.idempotency_key:
+        existing = (
+            db.query(Application)
+            .filter(Application.idempotency_key == data.idempotency_key)
+            .first()
+        )
+        if existing:
+            return PortalDecisionOut(
+                action=existing.status,
+                created_at=existing.submitted_at,
+                captcha_simulated=existing.status == Action.CAPTCHA.value,
+                notice=CAPTCHA_NOTICE if existing.status == Action.CAPTCHA.value else None,
+                reference_code=existing.reference_code or "",
+            )
+    payload = data.model_dump(exclude={"full_name", "email", "idempotency_key"})
+    decision, application = process_submission(SubmissionIn(full_name=data.full_name, email=data.email, ip_address=client_ip(request), payload=payload), db, idempotency_key=data.idempotency_key)
     # The applicant only learns the outcome. The score and reasons stay admin-only,
     # otherwise an attacker could read the thresholds back and tune around them.
     return PortalDecisionOut(action=decision.action, created_at=decision.created_at, captcha_simulated=decision.captcha_simulated, notice=decision.notice, reference_code=application.reference_code or "")
@@ -158,11 +174,17 @@ def portal_application_status(data: ApplicationStatusIn, request: Request, db: S
 
 @app.get("/v1/admin/applications")
 def list_applications(_admin: str = Depends(require_admin), db: Session = Depends(get_db)):
-    apps = db.query(Application).order_by(Application.submitted_at.desc()).all()
-    logs = {log.application_id: log for log in db.query(ActivityLog).all() if log.application_id}
+    # Fixed N+1: single LEFT JOIN instead of loading all apps + all logs separately.
+    from sqlalchemy.orm import aliased
+    LogAlias = aliased(ActivityLog)
+    rows = (
+        db.query(Application, LogAlias)
+        .outerjoin(LogAlias, LogAlias.application_id == Application.id)
+        .order_by(Application.submitted_at.desc())
+        .all()
+    )
     result = []
-    for app_item in apps:
-        log = logs.get(app_item.id)
+    for app_item, log in rows:
         payload_data = {}
         try:
             payload_data = json.loads(app_item.payload) if app_item.payload else {}
