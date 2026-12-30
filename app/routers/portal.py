@@ -8,7 +8,7 @@ from ..config import settings
 from ..database import get_db
 from ..models import Action, ActivityLog, Application
 from ..ratelimit import RateLimiter
-from ..schemas import ApplicationStatusIn, CaptchaVerifyIn, HumanCheckIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
+from ..schemas import ApplicationStatusIn, CaptchaVerifyIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
 from ..security import require_submissions_api_key
 from ..submission import _captcha_notice, process_submission
 
@@ -107,21 +107,6 @@ def verify_captcha(data: CaptchaVerifyIn, request: Request, db: Session = Depend
         log.final_action = Action.ALLOW.value
     db.commit()
     return {"status": "verified", "action": "allow", "reference_code": application.reference_code}
-
-
-@router.post("/v1/portal/verify-human")
-def verify_human(data: HumanCheckIn, request: Request):
-    """Server-side check of the Turnstile challenge shown when someone opens the site from a receipt QR code."""
-    from ..captcha import verify_turnstile_token
-
-    ip = client_ip(request)
-    if captcha_limiter.is_blocked(ip):
-        raise HTTPException(status_code=429, detail="Too many verification attempts. Try again later.")
-    captcha_limiter.record(ip)
-    success, error = verify_turnstile_token(data.turnstile_token, remote_ip=ip)
-    if not success:
-        raise HTTPException(status_code=400, detail=error)
-    return {"status": "verified"}
 
 
 @router.post("/v1/portal/application-status")

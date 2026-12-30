@@ -93,11 +93,6 @@ class PortalDecisionOut(BaseModel):
     notice: str | None = None
 
 
-class HumanCheckIn(BaseModel):
-    """Turnstile token from the QR landing page (no application involved)."""
-    turnstile_token: str = Field(min_length=10, max_length=4096)
-
-
 class CaptchaVerifyIn(BaseModel):
     """Sent after the applicant passes the Turnstile widget."""
     reference_code: str = Field(min_length=6, max_length=30)
