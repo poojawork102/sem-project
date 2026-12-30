@@ -938,7 +938,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="flex items-center justify-between mt-16">
           <label class="d-flex fs-0_85 text-danger fw-600 cursor-pointer">
             <input type="checkbox" id="dossierSpamCheck" ${app.confirmed_spam ? 'checked' : ''} class="w-16px h-16px">
-            Mark as Confirmed Spam (REQ-12)
+            Mark as Confirmed Spam
           </label>
           <button type="button" class="btn btn-primary" data-action="save-override">
             Save Decision Override
