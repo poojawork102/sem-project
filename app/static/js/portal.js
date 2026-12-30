@@ -390,6 +390,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!modal) return;
 
     document.getElementById('receiptRefCode').textContent = result.reference_code;
+    if (window.renderReceiptQr) window.renderReceiptQr(result.reference_code);
     document.getElementById('receiptStudentName').textContent = payload.full_name;
     document.getElementById('receiptProgram').textContent = payload.program;
     document.getElementById('receiptEmail').textContent = payload.email;

@@ -913,6 +913,11 @@
           </div>
         </div>
 
+        <div class="receipt-qr">
+          <div id="receiptQr"></div>
+          <p id="receiptQrHint" class="fs-0_75 text-muted mt-6"></p>
+        </div>
+
         <div id="receiptActionNotice" class="bg-brand-blue-tint-bg bd-1-solid-brand-blue-tint-border radius-md p-14 fs-0_825 text-brand-blue-tint-text mb-24">
           <!-- Dynamically populated notice -->
         </div>
@@ -1019,6 +1024,8 @@
   </div>
 
   <!-- Core Scripts -->
+  <script src="/static/js/vendor/qrcode.js?v=1"></script>
+  <script src="/static/js/qr-receipt.js?v=1"></script>
   <script src="/static/js/api.js"></script>
   <script src="/static/js/portal-faq.js?v=1"></script>
   <script src="/static/js/portal.js"></script>

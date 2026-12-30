@@ -168,3 +168,12 @@ def test_models_train_automatically_and_old_records_are_rescored(api, admin_head
         assert "decision unchanged" in steps["XGBoost"]["detail"]
         newest = logs[-1]
         assert {s["agent"]: s["verdict"] for s in newest.reasoning_chain}["XGBoost"] != "skipped"
+
+
+def test_receipt_qr_assets_are_served_and_carry_no_personal_data(api):
+    page = api.get("/").text
+    assert 'id="receiptQr"' in page and "/static/js/vendor/qrcode.js" in page
+    assert api.get("/static/js/vendor/qrcode.js").status_code == 200
+    script = api.get("/static/js/qr-receipt.js").text
+    url_line = next(line for line in script.splitlines() if "location.origin" in line)
+    assert "?ref=" in url_line and "email" not in url_line  # the QR link holds the reference code only
