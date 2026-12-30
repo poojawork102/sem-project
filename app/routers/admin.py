@@ -71,6 +71,7 @@ def list_applications(
             "admin_note": log.admin_note if log else None,
             "xgb_prediction": log.xgb_prediction if log else None,
             "xgb_confidence": log.xgb_confidence if log else None,
+            "reasoning_chain": log.reasoning_chain if log else None,
         })
     return {"items": result, "total": total, "page": page, "per_page": per_page}
 

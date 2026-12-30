@@ -8,7 +8,9 @@ from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from .config import settings as _cfg
 from .detector import analyse_submission, choose_action
+from .features import payload_fields
 from .ml_agent import assess as assess_ai
 from .models import Action, ActivityLog, Application
 from .schemas import MAX_PAYLOAD_BYTES, AgentStep, DecisionOut, SubmissionIn
@@ -39,8 +41,9 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
         raise HTTPException(status_code=413, detail=f"Submission too large (limit {MAX_PAYLOAD_BYTES} bytes).")
     program = str(data.payload.get("program", ""))
     # ML scores are supplementary and do not affect the limits, so they run outside the lock.
-    ai_score, agent_status = assess_ai(db, data.full_name, str(data.email), data.ip_address, payload_bytes, at)
-    xgb_pred, xgb_conf = xgb_predict(db, data.full_name, str(data.email), data.ip_address, payload_bytes, program, at)
+    phone, dob, statement = payload_fields(data.payload)
+    ai_score, agent_status = assess_ai(db, data.full_name, str(data.email), data.ip_address, payload_bytes, at, phone, dob, statement)
+    xgb_pred, xgb_conf = xgb_predict(db, data.full_name, str(data.email), data.ip_address, payload_bytes, program, at, phone, dob, statement)
     reference_code = f"CAP-{now:%Y%m%d}-{secrets.token_hex(3).upper()}"
     # Race fix: analyse_submission COUNTS earlier rows and we then INSERT this one. Without
     # a lock, N concurrent requests could all count "0 so far" and all pass the limit.
@@ -63,10 +66,34 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
             action = Action.CAPTCHA.value
             reasons.append("ML escalation: Isolation Forest anomaly overrides ALLOW → CAPTCHA")
 
+        # Agentic reasoning chain: each agent explains its verdict. Saved with the audit log.
+        reasoning = [
+            AgentStep(
+                agent="RuleEngine",
+                verdict="block" if score >= _cfg.high_risk_threshold else ("flag" if score >= _cfg.captcha_threshold else "pass"),
+                detail=f"Risk score {score}/100 from {len(reasons)} signal(s): {'; '.join(reasons)}" if reasons else f"Risk score {score}/100 — no suspicious signals detected",
+            ),
+            AgentStep(
+                agent="IsolationForest",
+                verdict=agent_status,
+                detail=f"Anomaly score {ai_score:.1f}/100 — {'outlier detected in submission pattern' if agent_status == 'anomaly' else 'submission pattern within normal range'}" if ai_score is not None else "Model not trained yet — skipped",
+            ),
+            AgentStep(
+                agent="XGBoost",
+                verdict=xgb_pred or "skipped",
+                detail=f"Classified as '{xgb_pred}' with {xgb_conf:.1f}% confidence" if xgb_pred else "Model not trained yet — skipped",
+            ),
+            AgentStep(
+                agent="DecisionAggregator",
+                verdict=action,
+                detail=f"Final decision: {action.upper()} — rule score is authoritative; ML agents are supplementary signals",
+            ),
+        ]
+
         application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now, idempotency_key=idempotency_key)
         db.add(application)
         db.flush()
-        log = ActivityLog(application_id=application.id, full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, suggested_action=action, final_action=action, reasons=reasons, xgb_prediction=xgb_pred, xgb_confidence=xgb_conf, created_at=now)
+        log = ActivityLog(application_id=application.id, full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, suggested_action=action, final_action=action, reasons=reasons, xgb_prediction=xgb_pred, xgb_confidence=xgb_conf, reasoning_chain=[step.model_dump() for step in reasoning], created_at=now)
         db.add(log)
         db.commit()
     db.refresh(log)
@@ -81,32 +108,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     is_captcha = action == Action.CAPTCHA.value
     notice = _captcha_notice() if is_captcha else None
     # captcha_simulated is True only when Turnstile is NOT configured.
-    from .config import settings as _cfg
     simulated = is_captcha and not (_cfg.turnstile_site_key and _cfg.turnstile_secret_key)
-
-    # Build agentic reasoning chain — each agent explains its verdict.
-    reasoning = [
-        AgentStep(
-            agent="RuleEngine",
-            verdict="block" if score >= _cfg.high_risk_threshold else ("flag" if score >= _cfg.captcha_threshold else "pass"),
-            detail=f"Risk score {score}/100 from {len(reasons)} signal(s): {'; '.join(reasons)}" if reasons else f"Risk score {score}/100 — no suspicious signals detected",
-        ),
-        AgentStep(
-            agent="IsolationForest",
-            verdict=agent_status,
-            detail=f"Anomaly score {ai_score:.1f}/100 — {'outlier detected in submission pattern' if agent_status == 'anomaly' else 'submission pattern within normal range'}" if ai_score is not None else "Model not trained yet — skipped",
-        ),
-        AgentStep(
-            agent="XGBoost",
-            verdict=xgb_pred or "skipped",
-            detail=f"Classified as '{xgb_pred}' with {xgb_conf:.1f}% confidence" if xgb_pred else "Model not trained yet — skipped",
-        ),
-        AgentStep(
-            agent="DecisionAggregator",
-            verdict=action,
-            detail=f"Final decision: {action.upper()} — rule score is authoritative; ML agents are supplementary signals",
-        ),
-    ]
 
     decision = DecisionOut(
         activity_id=log.id, risk_score=score, ai_anomaly_score=ai_score,

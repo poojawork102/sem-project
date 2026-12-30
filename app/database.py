@@ -37,6 +37,8 @@ def ensure_schema() -> None:
             connection.execute(text("ALTER TABLE flagged_activity_log ADD COLUMN ai_status VARCHAR(32) DEFAULT 'not_trained'"))
         if "xgb_prediction" not in columns:
             connection.execute(text("ALTER TABLE flagged_activity_log ADD COLUMN xgb_prediction VARCHAR(24)"))
+        if "reasoning_chain" not in columns:
+            connection.execute(text("ALTER TABLE flagged_activity_log ADD COLUMN reasoning_chain JSON"))
         if "xgb_confidence" not in columns:
             connection.execute(text("ALTER TABLE flagged_activity_log ADD COLUMN xgb_confidence FLOAT"))
     app_columns = {column["name"] for column in inspect(engine).get_columns("applications")}

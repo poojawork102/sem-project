@@ -11,7 +11,7 @@ import numpy as np
 from sqlalchemy.orm import Session
 from xgboost import XGBClassifier
 
-from .features import XGBOOST_FEATURE_NAMES, xgboost_features
+from .features import XGBOOST_FEATURE_NAMES, payload_fields, xgboost_features
 from .models import ActivityLog, Application
 
 MODEL_PATH = Path("data/xgboost_model.joblib")
@@ -19,6 +19,7 @@ MIN_TRAINING_SAMPLES = 30
 LABEL_MAP = {"allow": 0, "captcha": 1, "block": 2}
 LABEL_NAMES = {v: k for k, v in LABEL_MAP.items()}
 FEATURE_NAMES = XGBOOST_FEATURE_NAMES
+N_FEATURES = len(FEATURE_NAMES)  # 11: 8 traffic/identity + 3 data-shuffling
 
 # Cache the loaded model in memory to avoid joblib.load per prediction/status call.
 _xgb_cache: dict | None = None
@@ -35,6 +36,9 @@ def _load_model() -> dict | None:
     if _xgb_cache is None or mtime != _xgb_mtime:
         _xgb_cache = joblib.load(MODEL_PATH)
         _xgb_mtime = mtime
+    # A model trained before the shuffling features existed has the wrong input width: retrain needed.
+    if len(_xgb_cache.get("feature_names", [])) != N_FEATURES:
+        return None
     return _xgb_cache
 
 
@@ -47,9 +51,12 @@ def _features_for(
     program: str,
     at: datetime | None = None,
     exclude_id: int | None = None,
+    phone: str = "",
+    date_of_birth: str = "",
+    statement: str = "",
 ) -> list[float]:
-    """8-dimensional feature vector. Delegates to shared features module."""
-    return xgboost_features(db, full_name, email, ip_address, payload_size, program, at, exclude_id)
+    """11-dimensional feature vector. Delegates to shared features module."""
+    return xgboost_features(db, full_name, email, ip_address, payload_size, program, at, exclude_id, phone, date_of_birth, statement)
 
 
 def train(db: Session) -> dict:
@@ -85,6 +92,7 @@ def train(db: Session) -> dict:
     X = []
     y = []
     for app in samples:
+        phone, dob, statement = payload_fields(app.payload)
         features = _features_for(
             db,
             app.full_name,
@@ -94,6 +102,9 @@ def train(db: Session) -> dict:
             app.program or "",
             app.submitted_at,
             exclude_id=app.id,
+            phone=phone or app.phone,
+            date_of_birth=dob,
+            statement=statement,
         )
         X.append(features)
         # Prefer admin override label over automated rule-engine label
@@ -112,6 +123,11 @@ def train(db: Session) -> dict:
             "message": "Need at least 2 different status classes to train. Add some suspicious/blocked data.",
         }
 
+    # XGBoost needs labels 0..k-1 with no gaps. If a class is missing (e.g. no "captcha" rows),
+    # remap the labels present and remember the mapping so predictions translate back.
+    class_ids = [int(c) for c in unique_classes]
+    y = np.array([class_ids.index(int(v)) for v in y])
+
     # Held-out evaluation: use 20% test split when enough samples exist,
     # otherwise report training accuracy with an honest label.
     from sklearn.model_selection import train_test_split
@@ -126,13 +142,11 @@ def train(db: Session) -> dict:
         X_train, y_train = X, y
         X_test, y_test = None, None
 
+    # No explicit objective: XGBClassifier picks binary or multi-class softprob from the labels present.
     model = XGBClassifier(
         n_estimators=100,
         max_depth=5,
         learning_rate=0.1,
-        objective="multi:softprob",
-        num_class=3,
-        eval_metric="mlogloss",
         random_state=42,
         verbosity=0,
     )
@@ -154,8 +168,14 @@ def train(db: Session) -> dict:
         "model": model,
         "samples": len(samples),
         "train_accuracy": train_accuracy,
-        "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
+        "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == class_ids.index(int(c)))) for c in unique_classes},
+        "class_ids": class_ids,
         "feature_names": FEATURE_NAMES,
+        "admin_overrides": len(override_map),
+        # Which inputs the model leaned on most (gain-based, sums to 1.0): explainability for the dashboard.
+        "feature_importance": {
+            name: round(float(score), 4) for name, score in zip(FEATURE_NAMES, model.feature_importances_)
+        },
     }
     if test_accuracy is not None:
         result_meta["test_accuracy"] = test_accuracy
@@ -181,7 +201,7 @@ def train(db: Session) -> dict:
         "accuracy": round((test_accuracy or train_accuracy) * 100, 1),
         "train_accuracy": round(train_accuracy * 100, 1),
         "test_accuracy": round(test_accuracy * 100, 1) if test_accuracy is not None else None,
-        "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
+        "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == class_ids.index(int(c)))) for c in unique_classes},
         "message": f"XGBoost trained on {len(samples)} samples ({override_count} admin-labeled) — {acc_label}.{circularity_note}",
     }
 
@@ -194,6 +214,9 @@ def predict(
     payload_size: int,
     program: str,
     at: datetime | None = None,
+    phone: str = "",
+    date_of_birth: str = "",
+    statement: str = "",
 ) -> tuple[str | None, float | None]:
     """Predict the action class and confidence for a new submission.
 
@@ -204,12 +227,13 @@ def predict(
         return None, None
 
     model = artifact["model"]
-    features = np.array([_features_for(db, full_name, email, ip_address, payload_size, program, at)])
+    features = np.array([_features_for(db, full_name, email, ip_address, payload_size, program, at, None, phone, date_of_birth, statement)])
     proba = model.predict_proba(features)[0]
     pred_class = int(np.argmax(proba))
     confidence = float(proba[pred_class])
 
-    return LABEL_NAMES.get(pred_class, "allow"), round(confidence * 100, 1)
+    class_ids = artifact.get("class_ids", [0, 1, 2])
+    return LABEL_NAMES.get(class_ids[pred_class], "allow"), round(confidence * 100, 1)
 
 
 def status() -> dict:
@@ -223,4 +247,10 @@ def status() -> dict:
         "accuracy": artifact.get("accuracy", 0),
         "class_distribution": artifact.get("class_distribution", {}),
         "features": artifact.get("feature_names", FEATURE_NAMES),
+        "feature_importance": artifact.get("feature_importance", {}),
+        "train_accuracy": artifact.get("train_accuracy"),
+        "test_accuracy": artifact.get("test_accuracy"),
+        "admin_overrides": artifact.get("admin_overrides", 0),
+        # Honest label source: with no admin overrides the labels are the rule engine's own output.
+        "label_source": "admin_overrides" if artifact.get("admin_overrides", 0) else "rule_engine (circular)",
     }

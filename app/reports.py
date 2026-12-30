@@ -6,6 +6,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from .models import ActivityLog
@@ -28,9 +29,13 @@ def daily_csv(db: Session, day: datetime | None = None) -> Path:
 
 
 def summary(db: Session) -> dict:
+    # All-time counts come from SQL GROUP BY so the dashboard KPIs stay correct past one page of rows.
+    rows = db.query(ActivityLog.final_action, func.count(ActivityLog.id)).group_by(ActivityLog.final_action).all()
+    all_time = {a: 0 for a in ("allow", "captcha", "block")}
+    all_time.update({action: count for action, count in rows if action in all_time})
     since = datetime.now(timezone.utc) - timedelta(days=7)
     records = db.query(ActivityLog).filter(ActivityLog.created_at >= since).all()
-    return {"from": since.isoformat(), "total_flagged_or_logged": len(records), "by_action": {a: sum(x.final_action == a for x in records) for a in ("allow", "captcha", "block")}}
+    return {"from": since.isoformat(), "total_flagged_or_logged": len(records), "by_action": {a: sum(x.final_action == a for x in records) for a in ("allow", "captcha", "block")}, "all_time": {"total": sum(all_time.values()), "by_action": all_time}}
 
 
 def weekly_trend_png(db: Session) -> Path:

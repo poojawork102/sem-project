@@ -108,7 +108,7 @@ def _gather_context(db: Session, user_message: str) -> str:
     # Risk score stats
     avg_risk = db.query(func.avg(ActivityLog.risk_score)).scalar() or 0
     max_risk = db.query(func.max(ActivityLog.risk_score)).scalar() or 0
-    high_risk_count = db.query(func.count(ActivityLog.id)).filter(ActivityLog.risk_score > 80).scalar() or 0
+    high_risk_count = db.query(func.count(ActivityLog.id)).filter(ActivityLog.risk_score >= settings.high_risk_threshold).scalar() or 0
 
     # Top suspicious IPs (most submissions)
     top_ips = (
@@ -210,7 +210,7 @@ WEEKLY OVERVIEW (Last 7 days):
 RISK ANALYTICS:
   Average risk score: {avg_risk:.1f} / 100
   Maximum risk score: {max_risk:.1f} / 100
-  High-risk entries (score > 80): {high_risk_count}
+  High-risk entries (score >= {settings.high_risk_threshold}): {high_risk_count}
 
 PROGRAM DISTRIBUTION:
 {prog_lines}

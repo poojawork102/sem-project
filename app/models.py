@@ -50,3 +50,6 @@ class ActivityLog(Base):
     admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     xgb_prediction: Mapped[str | None] = mapped_column(String(24), nullable=True)
     xgb_confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Agent-by-agent explanation (RuleEngine -> IsolationForest -> XGBoost -> DecisionAggregator),
+    # saved so admins can see WHY a decision was made long after the request finished.
+    reasoning_chain: Mapped[list | None] = mapped_column(JSON, nullable=True)

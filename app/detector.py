@@ -135,7 +135,7 @@ def analyse_submission(
 
 
 def choose_action(score: float) -> str:
-    if score > settings.high_risk_threshold:
+    if score >= settings.high_risk_threshold:
         return Action.BLOCK.value
     if score >= settings.captcha_threshold:
         return Action.CAPTCHA.value
