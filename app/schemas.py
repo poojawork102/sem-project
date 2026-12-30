@@ -1,6 +1,7 @@
+import re
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 # Cap on the JSON payload stored per submission (the portal form is well under 5 KB).
@@ -25,6 +26,33 @@ class PortalApplicationIn(BaseModel):
     city: str = Field(min_length=2, max_length=100)
     statement: str = Field(min_length=20, max_length=2000)
     idempotency_key: str | None = Field(default=None, max_length=64, description="Client-generated UUID to prevent duplicate submissions")
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, v: str) -> str:
+        # Allow digits, spaces, hyphens, parens, plus sign
+        cleaned = re.sub(r"[\s\-\(\)]", "", v)
+        if not re.fullmatch(r"\+?\d{7,15}", cleaned):
+            raise ValueError("Phone must be 7-15 digits, optionally starting with +")
+        return v
+
+    @field_validator("date_of_birth")
+    @classmethod
+    def validate_dob(cls, v: str) -> str:
+        # Accept YYYY-MM-DD format
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
+            raise ValueError("Date of birth must be in YYYY-MM-DD format")
+        try:
+            dob = datetime.strptime(v, "%Y-%m-%d").date()
+        except ValueError:
+            raise ValueError("Invalid date of birth")
+        today = datetime.now().date()
+        if dob >= today:
+            raise ValueError("Date of birth must be in the past")
+        age = (today - dob).days / 365.25
+        if age < 15 or age > 100:
+            raise ValueError("Applicant age must be between 15 and 100")
+        return v
 
 
 class ApplicationStatusIn(BaseModel):

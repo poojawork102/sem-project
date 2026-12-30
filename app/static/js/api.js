@@ -84,7 +84,7 @@ const Toast = {
 
 // API Client
 const Api = {
-  TOKEN_KEY: 'dsadps_admin_token',
+  TOKEN_KEY: 'admitshield_admin_token',
 
   getToken() {
     return sessionStorage.getItem(this.TOKEN_KEY) || '';
@@ -127,7 +127,17 @@ const Api = {
         let errorMsg = `Request failed (${response.status})`;
         try {
           const errorData = await response.json();
-          errorMsg = errorData.detail || errorData.message || errorMsg;
+          // Pydantic 422 errors return detail as an array of objects
+          if (Array.isArray(errorData.detail)) {
+            errorMsg = errorData.detail
+              .map(e => {
+                const field = (e.loc || []).filter(l => l !== 'body').join('.');
+                return field ? `${field}: ${e.msg}` : e.msg;
+              })
+              .join('; ');
+          } else {
+            errorMsg = errorData.detail || errorData.message || errorMsg;
+          }
         } catch (_) {}
         const error = new Error(errorMsg);
         error.status = response.status;

@@ -723,7 +723,7 @@ textarea.form-control {
    ========================================================================== */
 #toast-container {
   position: fixed;
-  bottom: 24px;
+  top: 24px;
   right: 24px;
   z-index: 9999;
   display: flex;
@@ -830,7 +830,7 @@ textarea.form-control {
   .grid-cols-4, .grid-cols-3, .grid-cols-2 { grid-template-columns: 1fr; }
   .modal-content { padding: 22px; }
   .drawer { max-width: 100%; }
-  #toast-container { left: 16px; right: 16px; max-width: none; bottom: 16px; }
+  #toast-container { left: 16px; right: 16px; max-width: none; top: 16px; }
 }
 
 /* ==========================================================================

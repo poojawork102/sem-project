@@ -1,5 +1,5 @@
 /**
- * Northstar University — DSADPS AI Admin Chatbot Widget
+ * Northstar University — AdmitShield AI Admin Chatbot Widget
  * Floating chat interface powered by Google Gemini
  */
 

@@ -166,7 +166,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // Stepper navigation click jump
+  // Stepper navigation click jump — validate every intermediate step
   document.querySelectorAll('.stepper-item').forEach(item => {
     item.addEventListener('click', () => {
       const targetStep = parseInt(item.getAttribute('data-step') || '1', 10);
@@ -174,10 +174,21 @@ document.addEventListener('DOMContentLoaded', () => {
         currentStep = targetStep;
         updateStepperUI();
       } else if (targetStep > currentStep) {
-        if (validateCurrentStep()) {
-          currentStep = targetStep;
-          updateStepperUI();
+        // Validate every step from current up to targetStep-1
+        let allValid = true;
+        const savedStep = currentStep;
+        for (let s = savedStep; s < targetStep; s++) {
+          currentStep = s;
+          if (!validateCurrentStep()) {
+            allValid = false;
+            break;
+          }
         }
+        if (allValid) {
+          currentStep = targetStep;
+        }
+        // If validation failed, currentStep is already at the failing step
+        updateStepperUI();
       }
     });
   });
@@ -254,10 +265,10 @@ document.addEventListener('DOMContentLoaded', () => {
         <div class="card p-18 bl-4-solid-brand-indigo">
           <h4 class="mb-10 fs-0_95 text-navy-900">2. Academic History</h4>
           <p class="fs-0_875 lh-1_6 text-secondary">
-            <strong>Qualification:</strong> ${esc(data.highest_qualification || 'Senior Secondary (12th)')}<br>
+            <strong>Qualification:</strong> ${esc(data.highest_qualification || '—')}<br>
             <strong>Institution:</strong> ${esc(data.previous_institution || '—')}<br>
-            <strong>Completion Year:</strong> ${esc(data.passing_year || '2026')}<br>
-            <strong>Major / Stream:</strong> ${esc(data.academic_stream || 'Science / Math')}<br>
+            <strong>Completion Year:</strong> ${esc(data.passing_year || '—')}<br>
+            <strong>Major / Stream:</strong> ${esc(data.academic_stream || '—')}<br>
             <strong>Overall GPA / Score:</strong> ${esc(data.gpa_score || '—')}
           </p>
         </div>
@@ -266,8 +277,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <h4 class="mb-10 fs-0_95 text-navy-900">3. Program Choice</h4>
           <p class="fs-0_875 lh-1_6 text-secondary">
             <strong>Degree Program:</strong> <span class="badge badge-info">${esc(data.program || '—')}</span><br>
-            <strong>Intake Term:</strong> ${esc(data.intake_term || 'Fall 2026')}<br>
-            <strong>Study Mode:</strong> ${esc(data.study_mode || 'Full-time On-Campus')}<br>
+            <strong>Intake Term:</strong> ${esc(data.intake_term || '—')}<br>
+            <strong>Study Mode:</strong> ${esc(data.study_mode || '—')}<br>
             <strong>Scholarship Request:</strong> ${data.scholarship_interest ? 'Yes' : 'No'}
           </p>
         </div>
@@ -378,7 +389,7 @@ document.addEventListener('DOMContentLoaded', () => {
       statusBadge.className = 'badge badge-warning';
       statusBadge.innerHTML = '<span class="badge-dot"></span> Additional Verification Required';
       document.getElementById('receiptActionNotice').innerHTML = `
-        <strong>Secondary Verification:</strong> A verification request has been queued to confirm your submission credentials. Please check your email for any follow-up verification steps.
+        <strong>Secondary Verification:</strong> Your submission has been flagged for additional verification. An administrator will review your application and update its status.
       `;
     } else {
       statusBadge.className = 'badge badge-danger';

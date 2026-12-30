@@ -1,6 +1,6 @@
 /**
  * Northstar University - Admin Admissions SaaS Console
- * Complete Interactive Controller for Data, Visualizations & DSADPS Security Gate
+ * Complete Interactive Controller for Data, Visualizations & AdmitShield Security Gate
  */
  
 document.addEventListener('DOMContentLoaded', () => {
@@ -563,7 +563,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <span class="badge badge-outline font-mono fs-0_75 mb-2">
               ${esc(item.reference_code || '—')}
             </span>
-            <div class="fs-0_775 text-secondary">${esc(item.program || 'Undergrad')}</div>
+            <div class="fs-0_775 text-secondary">${esc(item.program || '—')}</div>
           </td>
           <td>
             <span class="fs-0_8 text-secondary d-block">${esc(submittedDate)}</span>
@@ -680,13 +680,13 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="d-grid grid-2-even gap-px-18 mb-20">
         <div class="card p-16">
           <span class="fs-0_75 tt-uppercase text-muted fw-700">Academic Program</span>
-          <strong class="d-block fs-1 text-navy-900 mt-4">${esc(app.program || 'BTech Computer Science')}</strong>
-          <span class="fs-0_8 text-secondary">${esc(payload.intake_term || 'Fall 2026 Intake')}</span>
+          <strong class="d-block fs-1 text-navy-900 mt-4">${esc(app.program || '—')}</strong>
+          <span class="fs-0_8 text-secondary">${esc(payload.intake_term || '—')}</span>
         </div>
         <div class="card p-16">
           <span class="fs-0_75 tt-uppercase text-muted fw-700">Client Telemetry</span>
           <strong class="d-block fs-0_95 text-navy-900 font-mono mt-4">${esc(app.ip_address)}</strong>
-          <span class="fs-0_8 text-secondary">${esc(payload.city || 'Verified Location')}</span>
+          <span class="fs-0_8 text-secondary">${esc(payload.city || '—')}</span>
         </div>
       </div>
  
@@ -697,8 +697,8 @@ document.addEventListener('DOMContentLoaded', () => {
           <div><span class="text-muted">DOB:</span> <strong>${esc(payload.date_of_birth || '—')}</strong></div>
           <div><span class="text-muted">City:</span> <strong>${esc(payload.city || '—')}</strong></div>
           <div><span class="text-muted">Street:</span> <strong>${esc(payload.street_address || '—')}</strong></div>
-          <div><span class="text-muted">Qualification:</span> <strong>${esc(payload.highest_qualification || 'Senior Secondary')}</strong></div>
-          <div><span class="text-muted">GPA / Score:</span> <strong>${esc(payload.gpa_score || '3.9 / 4.0')}</strong></div>
+          <div><span class="text-muted">Qualification:</span> <strong>${esc(payload.highest_qualification || '—')}</strong></div>
+          <div><span class="text-muted">GPA / Score:</span> <strong>${esc(payload.gpa_score || '—')}</strong></div>
         </div>
       </div>
  
@@ -821,38 +821,24 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
  
-    container.innerHTML = list.map(item => `
+    container.innerHTML = list.map(item => {
+      const submittedDate = item.submitted_at ? new Date(item.submitted_at + (item.submitted_at.includes('Z') ? '' : 'Z')).toLocaleDateString() : '—';
+      return `
       <div class="card card-hover">
         <div class="flex items-center justify-between mb-12">
-          <span class="badge ${item.status === 'allow' ? 'badge-success' : 'badge-warning'}">
-            ${item.status === 'allow' ? '✓ Transcripts Verified' : '⏳ Awaiting Review'}
+          <span class="badge ${item.status === 'allow' ? 'badge-success' : (item.status === 'block' ? 'badge-danger' : 'badge-warning')}">
+            ${item.status === 'allow' ? '✓ Cleared' : (item.status === 'block' ? '✕ Blocked' : '⏳ Pending')}
           </span>
-          <span class="fs-0_775 text-muted font-mono">${esc(item.reference_code || 'CAP')}</span>
+          <span class="fs-0_775 text-muted font-mono">${esc(item.reference_code || '—')}</span>
         </div>
         <strong class="fs-1 text-navy-900 d-block mb-4">${esc(item.full_name)}</strong>
-        <span class="fs-0_825 text-secondary d-block mb-14">${esc(item.program || 'BTech Computer Science')}</span>
-        
-        <div class="bg-card-subtle p-12 radius-md fs-0_8 mb-14">
-          <div class="flex items-center justify-between mb-6">
-            <span>High School Transcript:</span>
-            <strong class="text-navy-900">Available (PDF)</strong>
-          </div>
-          <div class="flex items-center justify-between">
-            <span>Identity Document:</span>
-            <strong class="text-navy-900">Government ID</strong>
-          </div>
-        </div>
- 
-        <div class="flex items-center gap-2">
-          <button class="btn btn-success btn-sm flex-1" data-action="toast" data-title="Verified" data-message="Applicant credentials approved." data-type="success">
-            Approve ✓
-          </button>
-          <button class="btn btn-danger btn-sm" data-action="toast" data-title="Attention Needed" data-message="Document flagged for re-upload." data-type="warning">
-            Reject ✕
-          </button>
+        <span class="fs-0_825 text-secondary d-block mb-6">${esc(item.program || '—')}</span>
+        <span class="fs-0_775 text-muted d-block mb-14">Submitted: ${submittedDate}</span>
+        <div class="bg-card-subtle p-12 radius-md fs-0_8">
+          <span class="text-muted">Document verification is not available — no documents were uploaded with this submission.</span>
         </div>
       </div>
-    `).join('');
+    `}).join('');
   }
  
   // -------------------------------------------------------------
@@ -889,16 +875,20 @@ document.addEventListener('DOMContentLoaded', () => {
  
     try {
       const result = await Api.trainAi();
-      Toast.show('Isolation Forest Trained', result.message || 'Isolation Forest baseline model successfully trained.', 'success');
+      if (result.trained) {
+        Toast.show('Isolation Forest Trained', result.message || 'Isolation Forest baseline model successfully trained.', 'success');
+      } else {
+        Toast.show('Training Incomplete', result.message || 'Not enough data to train yet.', 'warning');
+      }
       loadAllData();
     } catch (err) {
-      Toast.show('Training Incomplete', err.message || 'Needs at least 20 normal allowed submissions to train.', 'warning');
+      Toast.show('Training Failed', err.message || 'Needs at least 20 normal allowed submissions to train.', 'error');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Train Isolation Forest';
     }
   });
- 
+
   // Train Isolation Forest (Security tab button — separate ID to avoid duplicate)
   document.getElementById('trainAiSecurityBtn')?.addEventListener('click', async () => {
     const btn = document.getElementById('trainAiSecurityBtn');
@@ -906,28 +896,36 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.textContent = 'Training Model…';
     try {
       const result = await Api.trainAi();
-      Toast.show('Isolation Forest Trained', result.message || 'Isolation Forest baseline model successfully trained.', 'success');
+      if (result.trained) {
+        Toast.show('Isolation Forest Trained', result.message || 'Isolation Forest baseline model successfully trained.', 'success');
+      } else {
+        Toast.show('Training Incomplete', result.message || 'Not enough data to train yet.', 'warning');
+      }
       loadAllData();
     } catch (err) {
-      Toast.show('Training Incomplete', err.message || 'Needs at least 20 normal allowed submissions to train.', 'warning');
+      Toast.show('Training Failed', err.message || 'Needs at least 20 normal allowed submissions to train.', 'error');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Train Isolation Forest';
     }
   });
- 
+
   // Train XGBoost
   document.getElementById('trainXgbBtn')?.addEventListener('click', async () => {
     const btn = document.getElementById('trainXgbBtn');
     btn.disabled = true;
     btn.textContent = 'Training XGBoost…';
- 
+
     try {
       const result = await Api.trainXgb();
-      Toast.show('XGBoost Trained', result.message || 'XGBoost classifier trained successfully.', 'success');
+      if (result.trained) {
+        Toast.show('XGBoost Trained', result.message || 'XGBoost classifier trained successfully.', 'success');
+      } else {
+        Toast.show('Training Incomplete', result.message || 'Not enough labeled data to train yet.', 'warning');
+      }
       loadAllData();
     } catch (err) {
-      Toast.show('Training Incomplete', err.message || 'Needs at least 30 labeled submissions to train.', 'warning');
+      Toast.show('Training Failed', err.message || 'Needs at least 30 labeled submissions to train.', 'error');
     } finally {
       btn.disabled = false;
       btn.textContent = 'Train XGBoost Model';
