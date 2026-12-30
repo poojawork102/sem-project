@@ -5,10 +5,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
+
 from app import main, ml_agent, xgboost_agent
 from app.config import settings
 from app.database import Base, get_db
-from app.routers import auth as auth_router, portal as portal_router
+from app.routers import auth as auth_router
+from app.routers import portal as portal_router
 
 ADMIN_USER, ADMIN_PASS = "admin", "test-admin-password"
 

@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from .detector import similarity
 from .models import Application
 
-
 # ── Primitive feature queries (each returns a scalar) ──────────────────────
 
 def ip_count_1m(db: Session, ip: str, at: datetime, exclude_id: int | None = None) -> int:

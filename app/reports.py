@@ -1,13 +1,14 @@
 import csv
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-from sqlalchemy import func
 from sqlalchemy.orm import Session
-from .models import ActivityLog
 
+from .models import ActivityLog
 
 REPORT_DIR = Path("reports")
 

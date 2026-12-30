@@ -17,9 +17,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from faker import Faker
+from pydantic import ValidationError
 
 from app.database import SessionLocal, ensure_schema
-from pydantic import ValidationError
 from app.models import ActivityLog, Application
 from app.schemas import SubmissionIn
 from app.submission import process_submission
@@ -183,17 +183,17 @@ def generate_suspicious(count, base_time, normal_names):
             base_name = random.choice(normal_names)
             name = fake.name()
             email = f"{base_name.lower().replace(' ', '.').replace('..', '.')}@gmail.com"
-            has_dup_email = True
+            has_dup_email = True  # noqa: F841 — kept for readability
         elif strategy == "similar_name":
             base_name = random.choice(normal_names)
             parts = base_name.split()
             name = parts[0] + " " + fake.last_name() if len(parts) > 1 else base_name + "a"
             email = f"{name.lower().replace(' ', '.')}{random.randint(1, 99)}@{random.choice(['gmail.com', 'yahoo.co.in'])}"
-            has_sim_name = random.random() > 0.4
+            has_sim_name = random.random() > 0.4  # noqa: F841 — kept for readability
         else:
             name = fake.name()
             email = f"{name.lower().replace(' ', '.')}{random.randint(1, 99)}@gmail.com"
-            ip_hits = random.randint(2, 4)
+            ip_hits = random.randint(2, 4)  # noqa: F841 — kept for readability
 
         program = random.choice(PROGRAMS)
         city = random.choice(INDIAN_CITIES)

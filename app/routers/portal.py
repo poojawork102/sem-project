@@ -3,13 +3,14 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
 from ..config import settings
 from ..database import get_db
 from ..models import Action, ActivityLog, Application
 from ..ratelimit import RateLimiter
 from ..schemas import ApplicationStatusIn, CaptchaVerifyIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
-from ..submission import _captcha_notice, process_submission
 from ..security import require_submissions_api_key
+from ..submission import _captcha_notice, process_submission
 
 router = APIRouter(tags=["portal"])
 

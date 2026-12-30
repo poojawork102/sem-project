@@ -1,5 +1,6 @@
 """Scheduled jobs. Run one scheduler instance only (one API replica or a dedicated worker)."""
 from apscheduler.schedulers.background import BackgroundScheduler
+
 from .database import SessionLocal
 from .models import Application
 from .reports import daily_csv, weekly_trend_png

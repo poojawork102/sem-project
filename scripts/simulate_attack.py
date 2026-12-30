@@ -1,8 +1,8 @@
 """Generate portal-like traffic to demonstrate normal, duplicate, and flood signals."""
 import argparse
 import os
-import random
 import time
+
 import httpx
 
 parser = argparse.ArgumentParser()

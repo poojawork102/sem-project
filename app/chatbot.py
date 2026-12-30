@@ -81,7 +81,7 @@ def _gather_context(db: Session, user_message: str) -> str:
     week_ago = now - timedelta(days=7)
 
     # Fixed N+1: single aggregate query instead of 8 separate COUNT queries.
-    from sqlalchemy import case, and_
+    from sqlalchemy import and_, case
     stats = db.query(
         func.count(Application.id).label("total"),
         func.count(case((Application.status == "allow", 1))).label("allow_count"),
@@ -128,7 +128,6 @@ def _gather_context(db: Session, user_message: str) -> str:
     )
 
     # If the question mentions a specific name, email, or IP, look it up
-    msg_lower = user_message.lower()
     specific_records = ""
 
     # Check if user is asking about a specific applicant

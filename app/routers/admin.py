@@ -1,20 +1,24 @@
 """Admin dashboard endpoints — applications list, overrides, ML training, reports, chat."""
 import json
 import logging
-from fastapi import APIRouter, Depends, HTTPException, Query
 
-logger = logging.getLogger("admitshield.admin")
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, aliased
+
+from ..chatbot import chat_with_gemini
 from ..config import settings
 from ..database import get_db
+from ..ml_agent import status as ai_status
+from ..ml_agent import train as train_ai
 from ..models import ActivityLog, Application
 from ..reports import daily_csv, summary, weekly_trend_png
 from ..schemas import ChatMessageIn, OverrideIn
 from ..security import require_admin
-from ..ml_agent import status as ai_status, train as train_ai
-from ..xgboost_agent import status as xgb_status, train as xgb_train
-from ..chatbot import chat_with_gemini
+from ..xgboost_agent import status as xgb_status
+from ..xgboost_agent import train as xgb_train
+
+logger = logging.getLogger("admitshield.admin")
 
 router = APIRouter(tags=["admin"])
 

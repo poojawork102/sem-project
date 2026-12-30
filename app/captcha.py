@@ -9,6 +9,7 @@ Turnstile keys are configured via environment variables:
   TURNSTILE_SECRET_KEY — private key used server-side to verify tokens
 """
 import httpx
+
 from .config import settings
 
 SITEVERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"

@@ -1,6 +1,7 @@
 """Isolation Forest anomaly agent. It supplements - never hides - the SRS rule score."""
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
+
 import joblib
 import numpy as np
 from sklearn.ensemble import IsolationForest
@@ -8,6 +9,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
 from .models import Application
 
 MODEL_PATH = Path("data/isolation_forest.joblib")

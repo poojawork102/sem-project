@@ -1,6 +1,7 @@
 """Create approved-looking traffic needed to train the Isolation Forest baseline."""
 import argparse
 import os
+
 import httpx
 from faker import Faker
 

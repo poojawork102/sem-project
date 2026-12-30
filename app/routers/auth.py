@@ -1,7 +1,9 @@
 """Authentication endpoints."""
 import logging
 import secrets
+
 from fastapi import APIRouter, HTTPException, Request
+
 from ..config import settings
 from ..ratelimit import RateLimiter
 from ..schemas import LoginIn

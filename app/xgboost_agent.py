@@ -3,7 +3,7 @@
 Complements the unsupervised Isolation Forest by learning from labeled data
 (allow / captcha / block) to predict the appropriate action for new submissions.
 """
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 
 import joblib

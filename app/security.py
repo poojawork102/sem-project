@@ -1,8 +1,10 @@
 import secrets
 from datetime import datetime, timedelta, timezone
+
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
+
 from .config import settings
 
 scheme = HTTPBearer()

@@ -1,8 +1,7 @@
 """Tests for the Cloudflare Turnstile CAPTCHA integration."""
-import pytest
 from unittest.mock import patch
-from app.config import settings
 
+from app.config import settings
 
 APPLICANT = {
     "full_name": "Test Captcha Student",

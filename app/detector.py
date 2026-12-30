@@ -9,11 +9,12 @@ Each submission passes through an agentic pipeline:
 import json as _json
 from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
+
 from sqlalchemy import func
 from sqlalchemy.orm import Session
+
 from .config import settings
 from .models import Action, Application
-
 
 HARD_RULE_SCORE = 100.0
 NAME_COMPARE_ROWS = 1000

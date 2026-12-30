@@ -4,12 +4,14 @@ import logging
 import secrets
 import threading
 from datetime import datetime, timezone
+
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
+
 from .detector import analyse_submission, choose_action
 from .ml_agent import assess as assess_ai
 from .models import Action, ActivityLog, Application
-from .schemas import AgentStep, MAX_PAYLOAD_BYTES, DecisionOut, SubmissionIn
+from .schemas import MAX_PAYLOAD_BYTES, AgentStep, DecisionOut, SubmissionIn
 from .xgboost_agent import predict as xgb_predict
 
 logger = logging.getLogger("admitshield.submission")
@@ -57,10 +59,8 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
 
         # ML escalation: if Isolation Forest flags an anomaly and rules say ALLOW,
         # escalate to CAPTCHA.  ML never overrides a BLOCK or downgrades severity.
-        ml_escalated = False
         if action == Action.ALLOW.value and agent_status == "anomaly":
             action = Action.CAPTCHA.value
-            ml_escalated = True
             reasons.append("ML escalation: Isolation Forest anomaly overrides ALLOW → CAPTCHA")
 
         application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now, idempotency_key=idempotency_key)

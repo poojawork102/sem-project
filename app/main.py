@@ -6,12 +6,14 @@ Endpoints live in app/routers/{auth,portal,admin}.py.
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
-from .config import settings, validate_secrets
+
+from .config import validate_secrets
 from .database import ensure_schema
+from .routers import admin, auth, portal
 from .scheduler import scheduler, start_scheduler
-from .routers import auth, portal, admin
 
 logger = logging.getLogger("admitshield")
 

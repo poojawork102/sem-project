@@ -21,9 +21,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from pydantic import ValidationError
+
 from app.database import SessionLocal, ensure_schema
 from app.detector import analyse_submission, choose_action
-from pydantic import ValidationError
 from app.schemas import SubmissionIn
 from app.submission import process_submission
 
@@ -85,7 +86,7 @@ def import_csv(file_path, default_program="", default_ip="127.0.0.1", dry_run=Fa
 
     # Map columns
     mapping = match_columns(headers)
-    print(f"\nColumn mapping detected:")
+    print("\nColumn mapping detected:")
     for field, idx in mapping.items():
         print(f"  {field} <- '{headers[idx]}' (column {idx})")
 
@@ -166,7 +167,7 @@ def import_csv(file_path, default_program="", default_ip="127.0.0.1", dry_run=Fa
 
     print(f"\n{'[DRY RUN] Would import' if dry_run else 'Imported'}: {imported} records")
     print(f"Skipped: {skipped} rows")
-    print(f"Risk distribution:")
+    print("Risk distribution:")
     print(f"  Allow:   {risk_dist.get('allow', 0)}")
     print(f"  Captcha: {risk_dist.get('captcha', 0)}")
     print(f"  Block:   {risk_dist.get('block', 0)}")

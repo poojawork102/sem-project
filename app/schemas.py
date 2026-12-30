@@ -1,8 +1,8 @@
 import re
 from datetime import datetime
 from typing import Literal
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 # Cap on the JSON payload stored per submission (the portal form is well under 5 KB).
 MAX_PAYLOAD_BYTES = 20_000

@@ -1,16 +1,19 @@
 """Phase 1 items 4-8: hard block rule, startup secrets, login limiting, race lock,
 simulated CAPTCHA flag, and status-lookup minimisation. Uses a throwaway SQLite file."""
 from concurrent.futures import ThreadPoolExecutor
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
 from app import main, submission
 from app.config import Settings, settings, validate_secrets
 from app.database import Base, get_db
-from app.routers import auth as auth_router, portal as portal_router
 from app.detector import analyse_submission, choose_action
 from app.models import ActivityLog, Application
+from app.routers import auth as auth_router
+from app.routers import portal as portal_router
 
 
 @pytest.fixture()
