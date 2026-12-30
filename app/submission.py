@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .detector import analyse_submission, choose_action
 from .ml_agent import assess as assess_ai
 from .models import Action, ActivityLog, Application
-from .schemas import MAX_PAYLOAD_BYTES, DecisionOut, SubmissionIn
+from .schemas import AgentStep, MAX_PAYLOAD_BYTES, DecisionOut, SubmissionIn
 from .xgboost_agent import predict as xgb_predict
 
 _submission_lock = threading.Lock()
@@ -65,5 +65,36 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     # captcha_simulated is True only when Turnstile is NOT configured.
     from .config import settings as _cfg
     simulated = is_captcha and not (_cfg.turnstile_site_key and _cfg.turnstile_secret_key)
-    decision = DecisionOut(activity_id=log.id, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, action=action, reasons=reasons, created_at=log.created_at, captcha_simulated=simulated, notice=notice)
+
+    # Build agentic reasoning chain — each agent explains its verdict.
+    reasoning = [
+        AgentStep(
+            agent="RuleEngine",
+            verdict="block" if score >= 70 else ("flag" if score >= 50 else "pass"),
+            detail=f"Risk score {score}/100 from {len(reasons)} signal(s): {'; '.join(reasons)}" if reasons else f"Risk score {score}/100 — no suspicious signals detected",
+        ),
+        AgentStep(
+            agent="IsolationForest",
+            verdict=agent_status,
+            detail=f"Anomaly score {ai_score:.1f}/100 — {'outlier detected in submission pattern' if agent_status == 'anomaly' else 'submission pattern within normal range'}" if ai_score is not None else "Model not trained yet — skipped",
+        ),
+        AgentStep(
+            agent="XGBoost",
+            verdict=xgb_pred or "skipped",
+            detail=f"Classified as '{xgb_pred}' with {xgb_conf:.1f}% confidence" if xgb_pred else "Model not trained yet — skipped",
+        ),
+        AgentStep(
+            agent="DecisionAggregator",
+            verdict=action,
+            detail=f"Final decision: {action.upper()} — rule score is authoritative; ML agents are supplementary signals",
+        ),
+    ]
+
+    decision = DecisionOut(
+        activity_id=log.id, risk_score=score, ai_anomaly_score=ai_score,
+        ai_status=agent_status, action=action, reasons=reasons,
+        created_at=log.created_at, agent_reasoning=reasoning,
+        xgb_prediction=xgb_pred, xgb_confidence=xgb_conf,
+        captcha_simulated=simulated, notice=notice,
+    )
     return decision, application

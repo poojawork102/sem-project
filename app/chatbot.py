@@ -164,9 +164,27 @@ def _gather_context(db: Session, user_message: str) -> str:
         daily_counts.append(f"  - {day_start.strftime('%Y-%m-%d')}: {count} submissions")
     daily_lines = "\n".join(daily_counts)
 
+    # Detection rules context (RAG: feed rules so the chatbot can explain decisions)
+    from .detector import NAME_SIMILARITY_THRESHOLD, STATEMENT_SIMILARITY_THRESHOLD
+    rules_ctx = f"""
+DETECTION RULES (AdmitShield Security Engine):
+  Rapid IP Submissions: {settings.rapid_submission_limit} submissions from same IP in 1 minute triggers IP risk signal (up to +40 points)
+  Flood Batch Limit: {settings.flood_batch_limit} total submissions in 5 minutes triggers velocity signal
+  Duplicate Email: same email address triggers +30 risk points per duplicate
+  Name Similarity Threshold: {NAME_SIMILARITY_THRESHOLD*100:.0f}% — names above this matching recent entries get flagged (only when combined with another signal like IP or flooding)
+  Statement Similarity Threshold: {STATEMENT_SIMILARITY_THRESHOLD*100:.0f}% — copied personal statements trigger +20 risk points
+  Phone/DOB match with different name: +15 risk points each (data shuffling attack detection)
+  Hard Block Rule: IP over limit AND duplicate email → automatic BLOCK
+  Decision Thresholds: weighted score >= 70 → BLOCK, >= 50 → CAPTCHA, below 50 → ALLOW
+  ML Pipeline (supplementary, does not override rules):
+    - Isolation Forest: unsupervised anomaly detection on submission patterns
+    - XGBoost: supervised classifier trained on admin-labeled data
+"""
+
     context = f"""
-=== DSADPS ADMISSIONS DATABASE SNAPSHOT ===
+=== ADMITSHIELD ADMISSIONS DATABASE SNAPSHOT ===
 Generated at: {now.strftime('%Y-%m-%d %H:%M:%S')} UTC
+{rules_ctx}
 
 OVERALL STATISTICS:
   Total Applications: {total_apps}
@@ -202,18 +220,21 @@ RECENT ACTIVITY (Last 10):
     return context
 
 
-SYSTEM_PROMPT = """You are the AdmitShield AI Assistant — an intelligent admissions security chatbot embedded in the admin dashboard.
+SYSTEM_PROMPT = """You are the AdmitShield AI Assistant — a RAG-powered admissions security chatbot embedded in the admin dashboard.
 
 Your role:
 - Answer questions about admission application data, risk scores, security threats, and trends
-- Help admins understand patterns in the data (suspicious IPs, duplicate submissions, attack patterns)
-- Provide actionable insights based on the database snapshot provided
+- **Explain WHY** a submission was flagged, blocked, or allowed, using the detection rules provided
+- Walk admins through the agentic pipeline: RuleEngine → IsolationForest → XGBoost → DecisionAggregator
+- Help admins understand patterns in the data (suspicious IPs, duplicate submissions, data shuffling attacks)
+- Provide actionable insights based on the database snapshot and detection rules provided
 - Be concise, precise, and data-driven in your responses
 - Format responses with clear structure: use bullet points, bold for key numbers, and short paragraphs
 - When referencing data, always cite the actual numbers from the context
+- When explaining a decision, reference the specific rule thresholds (IP limit, email limit, similarity %)
 - If asked about something not in the data, say so honestly
 
-You have access to a real-time database snapshot that is provided with each question.
+You have access to a real-time database snapshot AND the detection rule configuration.
 Do NOT make up data or fabricate numbers — only use what's in the snapshot.
 Keep responses focused and under 300 words unless the admin asks for detailed analysis.
 """

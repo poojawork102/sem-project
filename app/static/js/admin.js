@@ -239,6 +239,8 @@ document.addEventListener('DOMContentLoaded', () => {
     renderDecisionDonutChart();
     renderProgramsDistributionChart();
     renderFunnelBars();
+    renderXaiSignalChart();
+    renderXaiAgreementChart();
   }
  
   function renderWeeklyTrendChart() {
@@ -409,6 +411,101 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el('funnel-flagged')) el('funnel-flagged').textContent = total ? `${flagged} (${Math.round(flagged/total*100)}%)` : '—';
     if (el('funnel-allowed-bar')) el('funnel-allowed-bar').style.width = total ? `${Math.round(allowed/total*100)}%` : '0%';
     if (el('funnel-flagged-bar')) el('funnel-flagged-bar').style.width = total ? `${Math.round(flagged/total*100)}%` : '0%';
+  }
+
+  // -------------------------------------------------------------
+  // XAI: Risk Signal Frequency Chart
+  // -------------------------------------------------------------
+  function renderXaiSignalChart() {
+    const container = document.getElementById('xaiSignalChart');
+    if (!container) return;
+    // Count how often each reason appears across all applications
+    const signalCounts = {};
+    state.applicationsList.forEach(app => {
+      (app.reasons || []).forEach(r => {
+        // Normalize reason strings to short labels
+        let label = r;
+        if (r.includes('IP')) label = 'IP Threshold';
+        else if (r.includes('email') || r.includes('Email')) label = 'Duplicate Email';
+        else if (r.includes('name') || r.includes('Name')) label = 'Name Similarity';
+        else if (r.includes('statement') || r.includes('Statement')) label = 'Statement Copy';
+        else if (r.includes('phone') || r.includes('Phone')) label = 'Phone Match';
+        else if (r.includes('DOB') || r.includes('dob') || r.includes('birth')) label = 'DOB Match';
+        signalCounts[label] = (signalCounts[label] || 0) + 1;
+      });
+    });
+    const entries = Object.entries(signalCounts).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) {
+      container.innerHTML = '<p class="fs-0_825 text-muted p-14">No risk signals detected yet — submit applications to see signal frequency.</p>';
+      return;
+    }
+    const maxVal = entries[0][1];
+    container.innerHTML = entries.map(([label, count]) => {
+      const pct = Math.round(count / maxVal * 100);
+      const color = label === 'IP Threshold' ? 'var(--danger)' : label === 'Duplicate Email' ? 'var(--warning)' : 'var(--brand-purple)';
+      return `<div class="mb-10">
+        <div class="flex items-center justify-between fs-0_8 mb-2">
+          <span class="fw-600">${esc(label)}</span>
+          <span class="text-muted">${count}×</span>
+        </div>
+        <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
+          <div style="width:${pct}%;background:${color}" class="h-100pct radius-4"></div>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  // XAI: Agentic Pipeline Agreement Chart
+  function renderXaiAgreementChart() {
+    const container = document.getElementById('xaiAgreementChart');
+    if (!container) return;
+    let agree = 0, disagree = 0, skipped = 0;
+    state.applicationsList.forEach(app => {
+      const ruleVerdict = app.risk_score >= 70 ? 'block' : (app.risk_score >= 50 ? 'captcha' : 'allow');
+      if (!app.xgb_prediction) { skipped++; return; }
+      if (ruleVerdict === app.xgb_prediction) agree++;
+      else disagree++;
+    });
+    const total = agree + disagree + skipped;
+    if (!total) {
+      container.innerHTML = '<p class="fs-0_825 text-muted p-14">No data yet — train both ML models to see pipeline agreement.</p>';
+      return;
+    }
+    const pctAgree = Math.round(agree / total * 100);
+    const pctDisagree = Math.round(disagree / total * 100);
+    const pctSkipped = Math.round(skipped / total * 100);
+    container.innerHTML = `
+      <div class="d-flex flexdir-column gap-px-10">
+        <div>
+          <div class="flex items-center justify-between fs-0_825 mb-2">
+            <span class="fw-600">✅ Agree (Rule = XGBoost)</span>
+            <span>${agree} (${pctAgree}%)</span>
+          </div>
+          <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
+            <div style="width:${pctAgree}%;background:var(--success)" class="h-100pct radius-4"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between fs-0_825 mb-2">
+            <span class="fw-600">⚠️ Disagree</span>
+            <span>${disagree} (${pctDisagree}%)</span>
+          </div>
+          <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
+            <div style="width:${pctDisagree}%;background:var(--warning)" class="h-100pct radius-4"></div>
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between fs-0_825 mb-2">
+            <span class="fw-600">⏭️ ML Skipped (not trained)</span>
+            <span>${skipped} (${pctSkipped}%)</span>
+          </div>
+          <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
+            <div style="width:${pctSkipped}%;background:var(--text-muted)" class="h-100pct radius-4"></div>
+          </div>
+        </div>
+      </div>
+      <p class="fs-0_725 text-muted mt-10">When agents disagree, the RuleEngine verdict is authoritative — ML is supplementary.</p>
+    `;
   }
 
   // -------------------------------------------------------------
@@ -743,6 +840,48 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
  
+      <!-- Agentic Reasoning Chain -->
+      <div class="card p-20">
+        <h4 class="fs-0_95 text-navy-900 mb-12">🤖 Agentic Security Pipeline — Reasoning Chain</h4>
+        <div class="reasoning-chain">
+          ${(() => {
+            const ruleVerdict = app.risk_score >= 70 ? 'block' : (app.risk_score >= 50 ? 'flag' : 'pass');
+            const ruleDetail = (app.reasons && app.reasons.length)
+              ? 'Risk score ' + (app.risk_score||0).toFixed(1) + '/100 from ' + app.reasons.length + ' signal(s): ' + app.reasons.join('; ')
+              : 'Risk score ' + (app.risk_score||0).toFixed(1) + '/100 — no suspicious signals detected';
+            const ifVerdict = app.ai_status || 'skipped';
+            const ifDetail = (app.ai_anomaly_score !== null && app.ai_anomaly_score !== undefined)
+              ? 'Anomaly score ' + app.ai_anomaly_score.toFixed(1) + '/100 — ' + (app.ai_status === 'anomaly' ? 'outlier detected' : 'within normal range')
+              : 'Model not trained yet — skipped';
+            const xgbVerdict = app.xgb_prediction || 'skipped';
+            const xgbDetail = app.xgb_prediction
+              ? "Classified as '" + app.xgb_prediction + "' with " + (app.xgb_confidence||0).toFixed(1) + '% confidence'
+              : 'Model not trained yet — skipped';
+            const finalVerdict = app.status;
+            const steps = [
+              { agent: 'RuleEngine', verdict: ruleVerdict, detail: ruleDetail, icon: '📏' },
+              { agent: 'IsolationForest', verdict: ifVerdict, detail: ifDetail, icon: '🌲' },
+              { agent: 'XGBoost', verdict: xgbVerdict, detail: xgbDetail, icon: '⚡' },
+              { agent: 'DecisionAggregator', verdict: finalVerdict, detail: 'Final decision: ' + (finalVerdict||'').toUpperCase() + ' — rule score is authoritative; ML agents are supplementary', icon: '🎯' },
+            ];
+            return steps.map((s, i) => {
+              const vClass = (s.verdict === 'pass' || s.verdict === 'allow' || s.verdict === 'normal') ? 'badge-success'
+                : (s.verdict === 'flag' || s.verdict === 'captcha' || s.verdict === 'anomaly') ? 'badge-warning'
+                : (s.verdict === 'block') ? 'badge-danger' : 'badge-muted';
+              return '<div class="reasoning-step">'
+                + '<div class="reasoning-step-header">'
+                + '<span class="reasoning-step-icon">' + s.icon + '</span>'
+                + '<span class="fw-600 fs-0_85">' + esc(s.agent) + '</span>'
+                + '<span class="badge ' + vClass + ' fs-0_7">' + esc(s.verdict) + '</span>'
+                + '</div>'
+                + '<div class="fs-0_8 text-secondary mt-4">' + esc(s.detail) + '</div>'
+                + (i < steps.length - 1 ? '<div class="reasoning-connector">↓</div>' : '')
+                + '</div>';
+            }).join('');
+          })()}
+        </div>
+      </div>
+
       <!-- Action Area -->
       <div class="action-box">
         <h4 class="fs-0_95 text-navy-900 mb-12">Admissions Decision & Override</h4>

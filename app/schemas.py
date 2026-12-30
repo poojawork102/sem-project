@@ -60,6 +60,13 @@ class ApplicationStatusIn(BaseModel):
     email: EmailStr
 
 
+class AgentStep(BaseModel):
+    """One step of the agentic security pipeline's reasoning chain."""
+    agent: str  # e.g. "RuleEngine", "IsolationForest", "XGBoost", "DecisionAggregator"
+    verdict: str  # e.g. "pass", "flag", "anomaly", "normal", "block"
+    detail: str  # human-readable explanation
+
+
 class DecisionOut(BaseModel):
     activity_id: int
     risk_score: float
@@ -68,6 +75,10 @@ class DecisionOut(BaseModel):
     action: Literal["allow", "captcha", "block"]
     reasons: list[str]
     created_at: datetime
+    # Agentic reasoning chain: each agent in the pipeline explains its verdict.
+    agent_reasoning: list[AgentStep] = Field(default_factory=list)
+    xgb_prediction: str | None = None
+    xgb_confidence: float | None = None
     # True when action == "captcha": the decision is recorded but no challenge is enforced.
     captcha_simulated: bool = False
     notice: str | None = None
