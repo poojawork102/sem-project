@@ -14,7 +14,25 @@ headers = {"X-API-Key": args.api_key} if args.api_key else {}
 # Faker gives realistic, dissimilar names; 'Normal Student N' names were ~94% similar to each
 # other and polluted the Isolation Forest baseline with duplicate-name scores.
 fake = Faker("en_IN")
+PROGRAMS = [
+    "BTech Computer Science", "BSc Data Science", "BBA Business Administration",
+    "BA Psychology", "BTech Cybersecurity", "BDes Interaction Design",
+]
 for i in range(args.count):
     name = fake.name()
-    response = httpx.post(args.url, json={"full_name": name, "email": f"{name.lower().replace(' ', '.')}.{i}@gmail.com", "ip_address": f"198.51.100.{i + 10}", "payload": {"course": "CSE", "city": "Pune"}}, headers=headers, timeout=5)
+    # Full realistic payload: unique phone, date of birth and statement, so the baseline the models
+    # learn from contains NO data-shuffling signals (and the admin program charts are populated).
+    body = {
+        "full_name": name,
+        "email": f"{name.lower().replace(' ', '.')}.{i}@gmail.com",
+        "ip_address": f"198.51.{i // 250}.{i % 250 + 1}",
+        "payload": {
+            "program": PROGRAMS[i % len(PROGRAMS)],
+            "phone": f"9{fake.numerify('#########')}",
+            "date_of_birth": fake.date_of_birth(minimum_age=17, maximum_age=24).isoformat(),
+            "city": fake.city(),
+            "statement": fake.paragraph(nb_sentences=4),
+        },
+    }
+    response = httpx.post(args.url, json=body, headers=headers, timeout=5)
     print(response.status_code, response.json().get("action"))
