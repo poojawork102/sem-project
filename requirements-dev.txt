@@ -1,0 +1,7 @@
+# Dev / CI-only dependencies — not needed in the production image.
+ruff>=0.8.0
+pytest>=8.0
+faker>=33.0
+bandit>=1.8.0
+pip-audit>=2.7.0
+pre-commit>=4.0.0

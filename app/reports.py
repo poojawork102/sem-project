@@ -1,5 +1,5 @@
 import csv
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
@@ -13,7 +13,7 @@ REPORT_DIR = Path("reports")
 
 
 def daily_csv(db: Session, day: datetime | None = None) -> Path:
-    day = day or datetime.utcnow()
+    day = day or datetime.now(timezone.utc)
     start = day.replace(hour=0, minute=0, second=0, microsecond=0)
     end = start + timedelta(days=1)
     records = db.query(ActivityLog).filter(ActivityLog.created_at >= start, ActivityLog.created_at < end).all()
@@ -27,14 +27,14 @@ def daily_csv(db: Session, day: datetime | None = None) -> Path:
 
 
 def summary(db: Session) -> dict:
-    since = datetime.utcnow() - timedelta(days=7)
+    since = datetime.now(timezone.utc) - timedelta(days=7)
     records = db.query(ActivityLog).filter(ActivityLog.created_at >= since).all()
     return {"from": since.isoformat(), "total_flagged_or_logged": len(records), "by_action": {a: sum(x.final_action == a for x in records) for a in ("allow", "captcha", "block")}}
 
 
 def weekly_trend_png(db: Session) -> Path:
     """A reproducible weekly graph for REQ-11, based solely on audit-log timestamps."""
-    today = datetime.utcnow().date()
+    today = datetime.now(timezone.utc).date()
     days = [today - timedelta(days=n) for n in reversed(range(7))]
     records = db.query(ActivityLog).filter(ActivityLog.created_at >= datetime.combine(days[0], datetime.min.time())).all()
     counts = [sum(x.created_at.date() == day for x in records) for day in days]

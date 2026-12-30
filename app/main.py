@@ -1,6 +1,8 @@
 import json
+import logging
 import secrets
-from datetime import datetime, timedelta
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from sqlalchemy import func
@@ -20,7 +22,24 @@ from .chatbot import chat_with_gemini
 from .schemas import ApplicationStatusIn, CaptchaVerifyIn, ChatMessageIn, DecisionOut, LoginIn, OverrideIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
 from .security import create_access_token, require_admin, require_submissions_api_key
 
-app = FastAPI(title="AdmitShield Agent API", version="1.0.0")
+logger = logging.getLogger("admitshield")
+
+
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    """Startup / shutdown lifecycle — replaces deprecated @app.on_event."""
+    validate_secrets()
+    Path("data").mkdir(exist_ok=True)
+    ensure_schema()
+    start_scheduler()
+    logger.info("AdmitShield started")
+    yield
+    if scheduler.running:
+        scheduler.shutdown()
+    logger.info("AdmitShield stopped")
+
+
+app = FastAPI(title="AdmitShield Agent API", version="1.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # Failed logins only: 5 wrong attempts per client IP in 5 minutes -> HTTP 429.
@@ -71,19 +90,6 @@ def mask_name(full_name: str) -> str:
     parts = full_name.split()
     return " ".join([parts[0]] + [f"{p[0]}." for p in parts[1:]]) if parts else ""
 
-
-@app.on_event("startup")
-def start() -> None:
-    validate_secrets()
-    Path("data").mkdir(exist_ok=True)
-    ensure_schema()
-    start_scheduler()
-
-
-@app.on_event("shutdown")
-def stop() -> None:
-    if scheduler.running:
-        scheduler.shutdown()
 
 
 @app.get("/health")
@@ -237,7 +243,7 @@ def list_applications(_admin: str = Depends(require_admin), db: Session = Depend
         payload_data = {}
         try:
             payload_data = json.loads(app_item.payload) if app_item.payload else {}
-        except Exception:
+        except (json.JSONDecodeError, TypeError):
             payload_data = {}
         result.append({
             "id": app_item.id,

@@ -7,7 +7,7 @@ Each submission passes through an agentic pipeline:
   4. Final decision with full explanation chain
 """
 import json as _json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -30,7 +30,7 @@ def analyse_submission(
     phone: str = "", date_of_birth: str = "", statement: str = "",
     at: datetime | None = None,
 ) -> tuple[float, list[str]]:
-    now = at or datetime.utcnow()
+    now = at or datetime.now(timezone.utc)
     minute_ago = now - timedelta(seconds=settings.rapid_submission_window_seconds)
     five_minutes_ago = now - timedelta(seconds=settings.flood_window_seconds)
 

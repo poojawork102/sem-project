@@ -1,5 +1,5 @@
 """Isolation Forest anomaly agent. It supplements - never hides - the SRS rule score."""
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import joblib
 import numpy as np
@@ -33,7 +33,7 @@ def _load_model() -> dict | None:
 
 
 def features_for(db: Session, full_name: str, email: str, ip_address: str, payload_size: int, at: datetime | None = None) -> list[float]:
-    at = at or datetime.utcnow()
+    at = at or datetime.now(timezone.utc)
     one_minute_ago, five_minutes_ago = at - timedelta(minutes=1), at - timedelta(minutes=5)
     ip_count = db.query(func.count(Application.id)).filter(Application.ip_address == ip_address, Application.submitted_at >= one_minute_ago, Application.submitted_at < at).scalar() or 0
     traffic_count = db.query(func.count(Application.id)).filter(Application.submitted_at >= five_minutes_ago, Application.submitted_at < at).scalar() or 0

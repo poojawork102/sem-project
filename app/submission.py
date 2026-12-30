@@ -2,7 +2,7 @@
 import json
 import secrets
 import threading
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 from .detector import analyse_submission, choose_action
@@ -27,7 +27,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
 
     `at` lets the seed/import scripts replay historical timestamps; live requests leave it None.
     `idempotency_key` is stored on the Application for duplicate-submit prevention."""
-    now = at or datetime.utcnow()
+    now = at or datetime.now(timezone.utc)
     payload_bytes = len(json.dumps(data.payload).encode("utf-8"))
     if payload_bytes > MAX_PAYLOAD_BYTES:
         # Unbounded extra fields would let one request bloat the DB and every ML feature query.

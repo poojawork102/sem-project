@@ -5,7 +5,7 @@ system prompt, and uses Gemini 2.0 Flash to generate helpful responses.
 """
 import logging
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import google.generativeai as genai
 from sqlalchemy import func
@@ -68,9 +68,15 @@ def mask_email(email: str) -> str:
     return f"{local[:1]}***@{domain}" if domain else "***"
 
 
+def mask_name(full_name: str) -> str:
+    """'Priya Patil' -> 'P. P.' — reduces PII exposure when sending context to Gemini."""
+    parts = (full_name or "").split()
+    return " ".join(f"{p[0]}." for p in parts) if parts else "***"
+
+
 def _gather_context(db: Session, user_message: str) -> str:
     """Build a data context string by querying the DB based on the admin's question."""
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc)
     today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     week_ago = now - timedelta(days=7)
 
@@ -117,7 +123,7 @@ def _gather_context(db: Session, user_message: str) -> str:
     # Recent activity (last 10 entries)
     recent = db.query(ActivityLog).order_by(ActivityLog.created_at.desc()).limit(10).all()
     recent_lines = "\n".join(
-        f"  - {r.full_name} ({mask_email(r.email)}) | Risk: {r.risk_score} | Action: {r.final_action} | {r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else 'N/A'}"
+        f"  - {mask_name(r.full_name)} ({mask_email(r.email)}) | Risk: {r.risk_score} | Action: {r.final_action} | {r.created_at.strftime('%Y-%m-%d %H:%M') if r.created_at else 'N/A'}"
         for r in recent
     )
 
@@ -136,7 +142,7 @@ def _gather_context(db: Session, user_message: str) -> str:
                 for m in matches:
                     log = db.query(ActivityLog).filter(ActivityLog.application_id == m.id).first()
                     specific_records += (
-                        f"  - Name: {m.full_name}, Email: {mask_email(m.email)}, Program: {m.program}, "
+                        f"  - Name: {mask_name(m.full_name)}, Email: {mask_email(m.email)}, Program: {m.program}, "
                         f"Status: {m.status}, Ref: {m.reference_code}, IP: {m.ip_address}, "
                         f"Risk Score: {log.risk_score if log else 'N/A'}, "
                         f"AI Score: {log.ai_anomaly_score if log else 'N/A'}, "
@@ -152,7 +158,7 @@ def _gather_context(db: Session, user_message: str) -> str:
             if matches:
                 specific_records += f"\n\nRecords from IP {ip}:\n"
                 for m in matches:
-                    specific_records += f"  - {m.full_name} ({mask_email(m.email)}) | Status: {m.status} | {m.submitted_at}\n"
+                    specific_records += f"  - {mask_name(m.full_name)} ({mask_email(m.email)}) | Status: {m.status} | {m.submitted_at}\n"
 
     # Daily breakdown for last 7 days
     daily_counts = []
@@ -291,7 +297,7 @@ Admin's question: {message}"""
             "response": response.text,
             "source": "gemini",
         }
-    except Exception as exc:
+    except (Exception) as exc:  # Broad catch: Gemini SDK raises varied errors + network
         _cb_on_failure()
         # Log the detail server-side only; the browser gets a generic message.
         logger.warning("Gemini request failed: %s", type(exc).__name__)

@@ -3,7 +3,7 @@
 Complements the unsupervised Isolation Forest by learning from labeled data
 (allow / captcha / block) to predict the appropriate action for new submissions.
 """
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import joblib
@@ -64,7 +64,7 @@ def _features_for(
     so that the row being scored is not counted in its own features.  Without
     this, name_similarity_max is always 1.0 (the name compared with itself).
     """
-    at = at or datetime.utcnow()
+    at = at or datetime.now(timezone.utc)
     one_min = at - timedelta(minutes=1)
     five_min = at - timedelta(minutes=5)
     one_hour = at - timedelta(hours=1)

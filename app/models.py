@@ -1,5 +1,5 @@
 import enum
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy import Boolean, DateTime, Float, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 from .database import Base
@@ -22,7 +22,7 @@ class Application(Base):
     phone: Mapped[str] = mapped_column(String(32), default="")
     program: Mapped[str] = mapped_column(String(120), default="")
     ip_address: Mapped[str] = mapped_column(String(64), index=True)
-    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    submitted_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
     status: Mapped[str] = mapped_column(String(24), default=Action.ALLOW.value)
     payload: Mapped[str] = mapped_column(Text, default="{}")
     confirmed_spam: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -37,7 +37,7 @@ class ActivityLog(Base):
     full_name: Mapped[str] = mapped_column(String(160))
     email: Mapped[str] = mapped_column(String(255))
     ip_address: Mapped[str] = mapped_column(String(64), index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc), index=True)
     risk_score: Mapped[float] = mapped_column(Float)
     ai_anomaly_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     ai_status: Mapped[str] = mapped_column(String(32), default="not_trained")
