@@ -5,11 +5,18 @@
  
 document.addEventListener('DOMContentLoaded', () => {
   Toast.init();
- 
+
+  // Decision thresholds — must match app/config.py Settings
+  const CAPTCHA_THRESHOLD = 40;
+  const BLOCK_THRESHOLD = 80;
+
   // State
   const state = {
     activityList: [],
     applicationsList: [],
+    totalApplications: 0,
+    serverPage: 1,
+    serverPerPage: 200,
     summary: null,
     aiStatus: null,
     xgbStatus: null,
@@ -134,14 +141,15 @@ document.addEventListener('DOMContentLoaded', () => {
     try {
       const [activityData, appsData, summaryData, aiData, xgbData] = await Promise.all([
         Api.getActivity(150),
-        Api.getApplications(),
+        Api.getApplications(state.serverPage, state.serverPerPage),
         Api.getSummary(),
         Api.getAiStatus(),
         Api.getXgbStatus()
       ]);
- 
+
       state.activityList = activityData || [];
       state.applicationsList = (appsData && appsData.items) ? appsData.items : (appsData || []);
+      state.totalApplications = (appsData && appsData.total) ? appsData.total : state.applicationsList.length;
       state.summary = summaryData || {};
       state.aiStatus = aiData || {};
       state.xgbStatus = xgbData || {};
@@ -195,16 +203,15 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderKPIs() {
     const apps = state.applicationsList;
     const activities = state.activityList;
- 
-    // Count from the full applications list (not the 150 newest activity rows), so the
-    // total and the three decision counts always add up. Application.status already
-    // reflects admin overrides.
+
+    // Use the server-reported total, not the loaded page length.
+    const totalCount = state.totalApplications;
+    // Decision breakdown uses the loaded page — accurate for the most recent batch.
     const decided = apps.length ? apps.map(x => x.status) : activities.map(x => x.final_action);
-    const totalCount = decided.length;
     const allowedCount = decided.filter(x => x === 'allow').length;
     const captchaCount = decided.filter(x => x === 'captcha').length;
     const blockedCount = decided.filter(x => x === 'block').length;
- 
+
     document.getElementById('kpiTotalApps').textContent = totalCount;
     document.getElementById('kpiAllowedApps').textContent = allowedCount;
     document.getElementById('kpiCaptchaApps').textContent = captchaCount;
@@ -423,14 +430,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const signalCounts = {};
     state.applicationsList.forEach(app => {
       (app.reasons || []).forEach(r => {
+        // Skip the "all clear" reason — it's not a risk signal
+        if (r.startsWith('No duplicate')) return;
+        // Skip the high-velocity informational line when it duplicates flood
         // Normalize reason strings to short labels
         let label = r;
-        if (r.includes('IP')) label = 'IP Threshold';
+        if (r.includes('IP submitted')) label = 'IP Rate Limit';
         else if (r.includes('email') || r.includes('Email')) label = 'Duplicate Email';
-        else if (r.includes('name') || r.includes('Name')) label = 'Name Similarity';
-        else if (r.includes('statement') || r.includes('Statement')) label = 'Statement Copy';
-        else if (r.includes('phone') || r.includes('Phone')) label = 'Phone Match';
+        else if (r.includes('Name') || r.includes('name')) label = 'Name Similarity';
+        else if (r.toLowerCase().includes('statement')) label = 'Statement Copy';
+        else if (r.includes('Phone') || r.includes('phone')) label = 'Phone Match';
         else if (r.includes('DOB') || r.includes('dob') || r.includes('birth')) label = 'DOB Match';
+        else if (r.includes('velocity') || r.includes('Flood')) label = 'Flood / Velocity';
+        else if (r.includes('Hard rule')) label = 'Hard Rule Block';
+        else label = r.length > 30 ? r.substring(0, 27) + '...' : r;
         signalCounts[label] = (signalCounts[label] || 0) + 1;
       });
     });
@@ -442,7 +455,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const maxVal = entries[0][1];
     container.innerHTML = entries.map(([label, count]) => {
       const pct = Math.round(count / maxVal * 100);
-      const color = label === 'IP Threshold' ? 'var(--danger)' : label === 'Duplicate Email' ? 'var(--warning)' : 'var(--brand-purple)';
+      const color = (label === 'IP Rate Limit' || label === 'Hard Rule Block') ? 'var(--danger)' : label === 'Duplicate Email' ? 'var(--warning)' : 'var(--brand-purple)';
       return `<div class="mb-10">
         <div class="flex items-center justify-between fs-0_8 mb-2">
           <span class="fw-600">${esc(label)}</span>
@@ -461,7 +474,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!container) return;
     let agree = 0, disagree = 0, skipped = 0;
     state.applicationsList.forEach(app => {
-      const ruleVerdict = app.risk_score >= 70 ? 'block' : (app.risk_score >= 50 ? 'captcha' : 'allow');
+      const ruleVerdict = app.risk_score >= BLOCK_THRESHOLD ? 'block' : (app.risk_score >= CAPTCHA_THRESHOLD ? 'captcha' : 'allow');
       if (!app.xgb_prediction) { skipped++; return; }
       if (ruleVerdict === app.xgb_prediction) agree++;
       else disagree++;
@@ -612,7 +625,12 @@ document.addEventListener('DOMContentLoaded', () => {
     }
  
     if (countDisplay) {
-      countDisplay.textContent = `Showing ${list.length} records`;
+      const serverTotal = state.totalApplications;
+      if (serverTotal > state.applicationsList.length) {
+        countDisplay.textContent = `Showing ${list.length} of ${serverTotal} records`;
+      } else {
+        countDisplay.textContent = `Showing ${list.length} records`;
+      }
     }
  
     if (!list.length) {
@@ -845,7 +863,7 @@ document.addEventListener('DOMContentLoaded', () => {
         <h4 class="fs-0_95 text-navy-900 mb-12">🤖 Agentic Security Pipeline — Reasoning Chain</h4>
         <div class="reasoning-chain">
           ${(() => {
-            const ruleVerdict = app.risk_score >= 70 ? 'block' : (app.risk_score >= 50 ? 'flag' : 'pass');
+            const ruleVerdict = app.risk_score >= BLOCK_THRESHOLD ? 'block' : (app.risk_score >= CAPTCHA_THRESHOLD ? 'flag' : 'pass');
             const ruleDetail = (app.reasons && app.reasons.length)
               ? 'Risk score ' + (app.risk_score||0).toFixed(1) + '/100 from ' + app.reasons.length + ' signal(s): ' + app.reasons.join('; ')
               : 'Risk score ' + (app.risk_score||0).toFixed(1) + '/100 — no suspicious signals detected';

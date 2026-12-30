@@ -196,8 +196,8 @@ const Api = {
     return await this.request(`/v1/admin/activity?limit=${limit}`, { method: 'GET' }, true);
   },
 
-  async getApplications() {
-    return await this.request('/v1/admin/applications', { method: 'GET' }, true);
+  async getApplications(page = 1, perPage = 50) {
+    return await this.request(`/v1/admin/applications?page=${page}&per_page=${perPage}`, { method: 'GET' }, true);
   },
 
   async overrideActivity(activityId, action, note) {

@@ -181,7 +181,7 @@ DETECTION RULES (AdmitShield Security Engine):
   Statement Similarity Threshold: {STATEMENT_SIMILARITY_THRESHOLD*100:.0f}% — copied personal statements trigger +20 risk points
   Phone/DOB match with different name: +15 risk points each (data shuffling attack detection)
   Hard Block Rule: IP over limit AND duplicate email → automatic BLOCK
-  Decision Thresholds: weighted score >= 70 → BLOCK, >= 50 → CAPTCHA, below 50 → ALLOW
+  Decision Thresholds: weighted score >= {settings.high_risk_threshold} → BLOCK, >= {settings.captcha_threshold} → CAPTCHA, below {settings.captcha_threshold} → ALLOW
   ML Pipeline (supplementary, does not override rules):
     - Isolation Forest: unsupervised anomaly detection on submission patterns
     - XGBoost: supervised classifier trained on admin-labeled data

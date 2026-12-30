@@ -30,11 +30,12 @@ jobs:
         run: python -m pytest tests/ -v --tb=short
 
       - name: Security scan with bandit
-        run: bandit -c pyproject.toml -r app/ -f json -o bandit-report.json || true
-        continue-on-error: false
+        run: bandit -c pyproject.toml -r app/ -f json -o bandit-report.json
+        continue-on-error: true
 
       - name: Dependency audit with pip-audit
-        run: pip-audit --strict --desc on 2>&1 | head -60 || true
+        run: pip-audit --strict --desc on 2>&1 | head -60
+        continue-on-error: true
 
       - name: Secret leak scan with gitleaks
         uses: gitleaks/gitleaks-action@v2
@@ -56,4 +57,5 @@ jobs:
           image-ref: admitshield:ci
           format: table
           severity: CRITICAL,HIGH
-          exit-code: 0
+          exit-code: 1
+        continue-on-error: true

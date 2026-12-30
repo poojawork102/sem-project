@@ -81,14 +81,28 @@ def analyse_submission(
     flooding = all_recent + 1 > settings.flood_batch_limit
     similar_name = best_name_similarity >= NAME_SIMILARITY_THRESHOLD
     similar_name_counts = similar_name and (ip_count >= 1 or flooding)
-    # Data-shuffling: any matching phone/DOB/statement is a strong duplicate signal
-    has_shuffling = len(shuffling_signals) > 0
-    duplicate_signal = 1.0 if exact_email or similar_name_counts or has_shuffling else 0.0
+    # Data-shuffling: phone or statement match is a strong signal on its own.
+    # DOB match alone is NOT enough (birthday paradox: ~20% collision at 500 rows).
+    # DOB only counts when paired with another shuffling signal.
+    has_phone_match = any("Phone" in s for s in shuffling_signals)
+    has_statement_match = any("statement" in s for s in shuffling_signals)
+    has_dob_match = any("Date of birth" in s for s in shuffling_signals)
+    strong_shuffling = has_phone_match or has_statement_match or (has_dob_match and len(shuffling_signals) >= 2)
+    duplicate_signal = 1.0 if exact_email or similar_name_counts or strong_shuffling else 0.0
     ip_signal = min(ip_count / settings.rapid_submission_limit, 1.0)
     velocity_signal = 1.0 if all_recent + 1 > settings.flood_batch_limit else min((all_recent + 1) / settings.flood_batch_limit, 1.0)
 
     # REQ-4: IP 40%, duplicate name/email 30%, velocity 30%.
     score = round(min(100.0, (ip_signal * 40 + duplicate_signal * 30 + velocity_signal * 30)), 2)
+
+    # Global velocity rule: when traffic exceeds CAPTCHA threshold (e.g. 50 submissions
+    # in 5 minutes), every new submission is elevated to at least CAPTCHA-level.
+    # This catches distributed floods from many unique IPs.
+    velocity_captcha_threshold = max(settings.flood_batch_limit // 14, 30)  # ~50 for default 700
+    high_velocity = all_recent + 1 > velocity_captcha_threshold
+    if high_velocity and score < settings.captcha_threshold:
+        score = float(settings.captcha_threshold)
+
     # Hard rule: two or more shuffling signals (e.g. same phone AND same DOB) is decisive
     if len(shuffling_signals) >= 2:
         score = HARD_RULE_SCORE
@@ -110,7 +124,9 @@ def analyse_submission(
     elif similar_name:
         reasons.append(f"Name is {best_name_similarity:.0%} similar to an existing application (not counted alone)")
     reasons.extend(shuffling_signals)
-    if flooding:
+    if high_velocity:
+        reasons.append(f"High velocity: {all_recent + 1} submissions in five minutes (threshold {velocity_captcha_threshold})")
+    elif flooding:
         reasons.append(f"Flood threshold exceeded: {all_recent + 1} submissions in five minutes")
     if not reasons:
         reasons.append("No duplicate, rapid-IP, or flood indicators detected")

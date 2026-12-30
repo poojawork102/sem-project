@@ -71,6 +71,9 @@ def train(db: Session) -> dict:
     # Build a map of admin overrides: application_id -> overridden final_action.
     # Admin overrides are the authoritative label (human review), so they take
     # precedence over the automated rule-engine status.
+    # WARNING: Without overrides the labels are the rule engine's own output,
+    # making training circular — the model learns to replicate rules, not to
+    # generalise.  The override count is reported so the admin can see this.
     override_map: dict[int, str] = {}
     overrides = db.query(ActivityLog.application_id, ActivityLog.final_action).filter(
         ActivityLog.admin_override_by.isnot(None),
@@ -160,19 +163,26 @@ def train(db: Session) -> dict:
     result_meta["accuracy"] = test_accuracy if test_accuracy is not None else train_accuracy
     joblib.dump(result_meta, MODEL_PATH)
 
+    override_count = len(override_map)
     acc_label = (
         f"{test_accuracy * 100:.1f}% held-out accuracy"
         if test_accuracy is not None
         else f"{train_accuracy * 100:.1f}% training accuracy (too few samples for a test split)"
     )
+    circularity_note = ""
+    if override_count == 0:
+        circularity_note = " ⚠️ No admin overrides — labels are from the rule engine (circular training)."
+    elif override_count < len(samples) * 0.1:
+        circularity_note = f" ⚠️ Only {override_count}/{len(samples)} labels from admin overrides — mostly circular."
     return {
         "trained": True,
         "samples": len(samples),
+        "admin_overrides": override_count,
         "accuracy": round((test_accuracy or train_accuracy) * 100, 1),
         "train_accuracy": round(train_accuracy * 100, 1),
         "test_accuracy": round(test_accuracy * 100, 1) if test_accuracy is not None else None,
         "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
-        "message": f"XGBoost trained on {len(samples)} samples — {acc_label}.",
+        "message": f"XGBoost trained on {len(samples)} samples ({override_count} admin-labeled) — {acc_label}.{circularity_note}",
     }
 
 

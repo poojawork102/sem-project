@@ -1,4 +1,9 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Cloudflare always-pass test keys for local development.
+_TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA"
+_TURNSTILE_TEST_SECRET_KEY = "1x0000000000000000000000000000000AA"
 
 
 class Settings(BaseSettings):
@@ -21,8 +26,18 @@ class Settings(BaseSettings):
     # Cloudflare Turnstile CAPTCHA keys (free tier).
     # Defaults are Cloudflare's always-pass test keys for local development.
     # Replace with real keys in production .env.
-    turnstile_site_key: str = "1x00000000000000000000AA"
-    turnstile_secret_key: str = "1x0000000000000000000000000000000AA"
+    # NOTE: blank values in .env fall back to these test keys (see validator below).
+    turnstile_site_key: str = _TURNSTILE_TEST_SITE_KEY
+    turnstile_secret_key: str = _TURNSTILE_TEST_SECRET_KEY
+
+    @model_validator(mode="after")
+    def _fallback_blank_turnstile_keys(self) -> "Settings":
+        """If .env sets TURNSTILE keys to blank, fall back to always-pass test keys."""
+        if not self.turnstile_site_key.strip():
+            self.turnstile_site_key = _TURNSTILE_TEST_SITE_KEY
+        if not self.turnstile_secret_key.strip():
+            self.turnstile_secret_key = _TURNSTILE_TEST_SECRET_KEY
+        return self
     # Shared secret partner backends must send as X-API-Key to /v1/submissions.
     # Empty means the endpoint is disabled (fails closed, never open).
     submissions_api_key: str = ""

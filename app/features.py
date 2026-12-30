@@ -60,10 +60,10 @@ def email_seen(db: Session, email: str, at: datetime, exclude_id: int | None = N
 
 def name_similarity_max(db: Session, full_name: str, exclude_id: int | None = None, limit: int = 200) -> float:
     """Max Ratcliff/Obershelp similarity of `full_name` against recent submissions."""
-    q = db.query(Application.full_name).order_by(Application.submitted_at.desc()).limit(limit)
+    q = db.query(Application.full_name)
     if exclude_id is not None:
         q = q.filter(Application.id != exclude_id)
-    recent = q.all()
+    recent = q.order_by(Application.submitted_at.desc()).limit(limit).all()
     return max((similarity(full_name, r[0]) for r in recent), default=0.0)
 
 

@@ -72,9 +72,17 @@ def captcha_config():
     return {"enabled": False}
 
 
+captcha_limiter = RateLimiter(max_events=10, window_seconds=300)
+
+
 @router.post("/v1/portal/verify-captcha")
 def verify_captcha(data: CaptchaVerifyIn, request: Request, db: Session = Depends(get_db)):
     from ..captcha import verify_turnstile_token
+
+    ip = client_ip(request)
+    if captcha_limiter.is_blocked(ip):
+        raise HTTPException(status_code=429, detail="Too many CAPTCHA verification attempts. Try again later.")
+    captcha_limiter.record(ip)
 
     application = (
         db.query(Application)

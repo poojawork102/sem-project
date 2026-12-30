@@ -54,6 +54,15 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
             at=at,
         )
         action = choose_action(score)
+
+        # ML escalation: if Isolation Forest flags an anomaly and rules say ALLOW,
+        # escalate to CAPTCHA.  ML never overrides a BLOCK or downgrades severity.
+        ml_escalated = False
+        if action == Action.ALLOW.value and agent_status == "anomaly":
+            action = Action.CAPTCHA.value
+            ml_escalated = True
+            reasons.append("ML escalation: Isolation Forest anomaly overrides ALLOW → CAPTCHA")
+
         application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now, idempotency_key=idempotency_key)
         db.add(application)
         db.flush()
@@ -79,7 +88,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     reasoning = [
         AgentStep(
             agent="RuleEngine",
-            verdict="block" if score >= 70 else ("flag" if score >= 50 else "pass"),
+            verdict="block" if score >= _cfg.high_risk_threshold else ("flag" if score >= _cfg.captcha_threshold else "pass"),
             detail=f"Risk score {score}/100 from {len(reasons)} signal(s): {'; '.join(reasons)}" if reasons else f"Risk score {score}/100 — no suspicious signals detected",
         ),
         AgentStep(
