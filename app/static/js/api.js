@@ -132,7 +132,8 @@ const Api = {
             errorMsg = errorData.detail
               .map(e => {
                 const field = (e.loc || []).filter(l => l !== 'body').join('.');
-                return field ? `${field}: ${e.msg}` : e.msg;
+                const msg = String(e.msg || '').replace(/^Value error,\s*/i, '');
+                return field ? `${field}: ${msg}` : msg;
               })
               .join('; ');
           } else {

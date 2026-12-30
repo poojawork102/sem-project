@@ -8,6 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .config import validate_secrets
@@ -57,8 +58,17 @@ CSP = "; ".join([
 DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
 
 
+MAX_BODY_BYTES = 64 * 1024  # a real application form is a few KB; anything bigger is abuse
+
+
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    # Reject oversized bodies BEFORE they are read and parsed (stops memory/CPU abuse).
+    # Content-Length is checked up front; the schema's payload limit still covers chunked uploads.
+    if request.method in ("POST", "PUT", "PATCH"):
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+            return JSONResponse(status_code=413, content={"detail": f"Request body too large (limit {MAX_BODY_BYTES} bytes)."})
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -68,6 +78,9 @@ async def security_headers(request: Request, call_next):
         response.headers["Content-Security-Policy"] = CSP
     if request.url.path.startswith(("/v1/", "/auth/")):
         response.headers["Cache-Control"] = "no-store"
+    elif request.url.path.startswith("/static/") or request.url.path in ("/", "/admin"):
+        # Browser must revalidate on every load, so a deploy is never masked by a cached old build.
+        response.headers["Cache-Control"] = "no-cache"
     return response
 
 

@@ -118,6 +118,9 @@ def analyse_submission(
         reasons.append("Hard rule: IP over its rate limit AND duplicate identity -> block")
     if ip_count >= settings.rapid_submission_limit:
         reasons.append(f"IP submitted {ip_count} times in the last minute (limit {settings.rapid_submission_limit})")
+    elif ip_signal * 40 >= 5:
+        # Below the limit the IP still adds score (40% weight); say so instead of an unexplained number.
+        reasons.append(f"IP already submitted {ip_count} time(s) in the last minute (limit {settings.rapid_submission_limit}) adds {ip_signal * 40:.0f} points")
     if exact_email:
         reasons.append("Email exactly matches an existing application")
     elif similar_name_counts:
@@ -129,6 +132,9 @@ def analyse_submission(
         reasons.append(f"High velocity: {all_recent + 1} submissions in five minutes (threshold {velocity_captcha_threshold})")
     elif flooding:
         reasons.append(f"Flood threshold exceeded: {all_recent + 1} submissions in five minutes")
+    elif velocity_signal * 30 >= 5:
+        # Velocity is 30% of the score, so say so instead of leaving a non-zero score unexplained.
+        reasons.append(f"Elevated site traffic: {all_recent + 1} submissions in five minutes adds {velocity_signal * 30:.0f} points")
     if not reasons:
         reasons.append("No duplicate, rapid-IP, or flood indicators detected")
     return score, reasons

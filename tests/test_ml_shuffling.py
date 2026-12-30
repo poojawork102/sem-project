@@ -74,7 +74,7 @@ def test_xgboost_learns_from_shuffling_features(db_factory):
         assert status["label_source"].startswith("rule_engine")
         pred, conf = xgboost_agent.predict(db, "New Person", "new@example.com", "10.0.0.9", 200, "", None,
                                            "9876543210", "2005-05-05", STATEMENT)
-        assert pred is not None and conf is not None
+        assert pred == "block", (pred, conf)  # reused phone+DOB+statement must look like the blocked class
 
 
 def test_stale_model_with_old_feature_count_is_ignored(db_factory):
@@ -115,3 +115,24 @@ def test_summary_reports_all_time_counts_beyond_one_page(api, admin_headers, db_
     summary = api.get("/v1/admin/reports/summary", headers=admin_headers).json()
     assert summary["all_time"]["total"] == 60
     assert summary["all_time"]["by_action"] == {"allow": 45, "captcha": 0, "block": 15}
+
+
+def test_oversized_request_body_is_rejected_with_413(api):
+    big = {"full_name": "A B", "email": "a@b.com", "padding": "x" * 70_000}
+    assert api.post("/v1/portal/applications", json=big).status_code == 413
+
+
+def test_static_assets_must_revalidate(api):
+    assert api.get("/static/js/portal.js").headers["cache-control"] == "no-cache"
+
+
+def test_ip_below_limit_still_explains_its_score(api, db_factory):
+    from app.config import settings
+    from app.detector import analyse_submission
+    with db_factory() as db:
+        for i in range(settings.rapid_submission_limit - 1):
+            db.add(Application(full_name=f"Zed Q{i}x", email=f"z{i}@e.com", ip_address="8.8.8.8", status="allow", payload="{}",
+                               submitted_at=datetime.now(timezone.utc) - timedelta(seconds=10)))
+        db.commit()
+        score, reasons = analyse_submission(db, "Mia Roy", "mia@e.com", "8.8.8.8", phone="", date_of_birth="", statement="")
+    assert score > 0 and any("adds" in r and "points" in r for r in reasons), (score, reasons)

@@ -141,7 +141,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (!isValid && firstInvalid) {
       firstInvalid.focus();
-      Toast.show('Missing Information', 'Please complete all required fields on this step.', 'warning');
+      const statementField = form.querySelector('textarea[name="statement"]');
+      if (firstInvalid === statementField) {
+        Toast.show('Statement too short', 'Your statement of purpose must be at least 20 characters.', 'warning');
+      } else {
+        Toast.show('Missing Information', 'Please complete all required fields on this step.', 'warning');
+      }
     }
 
     return isValid;
