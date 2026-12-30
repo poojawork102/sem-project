@@ -208,7 +208,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  // LocalStorage Draft Save & Restore
+  // Draft Save & Restore (sessionStorage: cleared when the tab closes, so a shared computer keeps no applicant data)
   const DRAFT_KEY = 'admitshield_admission_draft';
 
   function autoSaveDraft() {
@@ -216,11 +216,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const formData = new FormData(form);
     const data = Object.fromEntries(formData.entries());
     data._step = currentStep;
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(data));
   }
 
   function restoreDraft() {
-    const saved = localStorage.getItem(DRAFT_KEY);
+    const saved = sessionStorage.getItem(DRAFT_KEY);
     if (!saved) return;
     try {
       const data = JSON.parse(saved);
@@ -345,12 +345,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const result = await Api.submitApplication(payload);
 
         // Clear local draft and idempotency key (new submission = new key)
-        localStorage.removeItem(DRAFT_KEY);
+        sessionStorage.removeItem(DRAFT_KEY);
         delete form.dataset.idempotencyKey;
 
         // Store reference in local storage for quick status checks
-        localStorage.setItem('admitshield_last_ref', result.reference_code);
-        localStorage.setItem('admitshield_last_email', payload.email);
+        sessionStorage.setItem('admitshield_last_ref', result.reference_code);
+        sessionStorage.setItem('admitshield_last_email', payload.email);
 
         // If the action is captcha AND Turnstile is configured, show the challenge.
         if (result.action === 'captcha' && !result.captcha_simulated) {
@@ -529,8 +529,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (statusForm) {
     // Pre-fill last ref if available
-    const lastRef = localStorage.getItem('admitshield_last_ref');
-    const lastEmail = localStorage.getItem('admitshield_last_email');
+    const lastRef = sessionStorage.getItem('admitshield_last_ref');
+    const lastEmail = sessionStorage.getItem('admitshield_last_email');
     if (lastRef) statusForm.querySelector('input[name="reference_code"]').value = lastRef;
     if (lastEmail) statusForm.querySelector('input[name="email"]').value = lastEmail;
 
@@ -681,11 +681,35 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dashStatus && data.status) dashStatus.textContent = data.status;
     if (dashDate && data.submitted_at) dashDate.textContent = new Date(data.submitted_at).toLocaleDateString();
 
-    const progressFill = document.getElementById('dashProgressFill');
-    if (progressFill) {
-      progressFill.style.width = data.raw_status === 'allow' ? '70%' : '40%';
-    }
+    // allow -> verification finished, now in committee review; captcha/block -> still at verification.
+    renderStepper(data.raw_status === 'allow' ? 4 : 3);
   }
+
+  // Dashboard stepper: `done` = number of finished steps (-1 = no application yet).
+  const DASH_STEPS = ['Profile', 'Documents', 'Application', 'Verification', 'Review', 'Decision'];
+  function renderStepper(done) {
+    const container = document.getElementById('dashSteps');
+    const fill = document.getElementById('dashProgressFill');
+    if (!container) return;
+    container.innerHTML = DASH_STEPS.map((label, i) => {
+      if (i < done) {
+        return `<div><div class="w-32px h-32px bg-success text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">✓</div>
+          <strong class="fs-0_8 d-block text-navy-900">${i + 1}. ${label}</strong><small class="text-muted fs-0_7">Completed</small></div>`;
+      }
+      if (i === done) {
+        return `<div><div class="w-32px h-32px bg-brand-blue text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8 ring-brand">${i + 1}</div>
+          <strong class="fs-0_8 d-block text-brand-blue">${i + 1}. ${label}</strong><small class="text-brand-blue fs-0_7 fw-600">In Progress</small></div>`;
+      }
+      return `<div><div class="w-32px h-32px bg-white bd-2-solid-border-strong text-muted radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">${i + 1}</div>
+          <strong class="fs-0_8 d-block text-muted">${i + 1}. ${label}</strong><small class="text-muted fs-0_7">${done < 0 ? 'Not started' : 'Upcoming'}</small></div>`;
+    }).join('');
+    if (fill) fill.style.width = `${Math.max(done, 0) / DASH_STEPS.length * 100}%`;
+    const stage = document.getElementById('dashStageText');
+    const badge = document.getElementById('dashScheduleBadge');
+    if (stage) stage.textContent = done < 0 ? 'No application submitted yet' : DASH_STEPS[Math.min(done, DASH_STEPS.length - 1)];
+    if (badge) badge.classList.toggle('hidden', done < 0);
+  }
+  renderStepper(-1);
 
   // -------------------------------------------------------------
   // Document Vault Logic (Upload Simulation & Storage)

@@ -304,50 +304,19 @@
           <div class="flex items-center justify-between mb-20 wrap-wrap gap-px-12">
             <div>
               <h3 class="fs-1_15 text-navy-900">Application Progress Tracker</h3>
-              <p class="fs-0_825 text-muted">Current Active Stage: <strong>Verification & Credentials Audit</strong></p>
+              <p class="fs-0_825 text-muted">Current Active Stage: <strong id="dashStageText">No application submitted yet</strong></p>
             </div>
-            <span class="badge badge-success">
-              <span class="badge-dot"></span> On Schedule
+            <span class="badge badge-success hidden" id="dashScheduleBadge">
+              <span class="badge-dot"></span> Submitted
             </span>
           </div>
 
-          <!-- Progress Stepper Tracker -->
+          <!-- Progress Stepper Tracker (rendered by portal.js from the real application state) -->
           <div class="bg-card-subtle h-8px radius-4 overflow-hidden mb-24">
             <div id="dashProgressFill" class="dash-progress-fill"></div>
           </div>
 
-          <div class="grid grid-cols-6 gap-px-12 text-center animate-stagger">
-            <div>
-              <div class="w-32px h-32px bg-success text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">✓</div>
-              <strong class="fs-0_8 d-block text-navy-900">1. Profile</strong>
-              <small class="text-muted fs-0_7">Completed</small>
-            </div>
-            <div>
-              <div class="w-32px h-32px bg-success text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">✓</div>
-              <strong class="fs-0_8 d-block text-navy-900">2. Documents</strong>
-              <small class="text-muted fs-0_7">Uploaded</small>
-            </div>
-            <div>
-              <div class="w-32px h-32px bg-success text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">✓</div>
-              <strong class="fs-0_8 d-block text-navy-900">3. Application</strong>
-              <small class="text-muted fs-0_7">Submitted</small>
-            </div>
-            <div>
-              <div class="w-32px h-32px bg-brand-blue text-white radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8 ring-brand">4</div>
-              <strong class="fs-0_8 d-block text-brand-blue">4. Verification</strong>
-              <small class="text-brand-blue fs-0_7 fw-600">In Progress</small>
-            </div>
-            <div>
-              <div class="w-32px h-32px bg-white bd-2-solid-border-strong text-muted radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">5</div>
-              <strong class="fs-0_8 d-block text-muted">5. Review</strong>
-              <small class="text-muted fs-0_7">Upcoming</small>
-            </div>
-            <div>
-              <div class="w-32px h-32px bg-white bd-2-solid-border-strong text-muted radius-circle d-flex items-center justify-center center-mb-8 fw-700 fs-0_8">6</div>
-              <strong class="fs-0_8 d-block text-muted">6. Decision</strong>
-              <small class="text-muted fs-0_7">Pending</small>
-            </div>
-          </div>
+          <div id="dashSteps" class="grid grid-cols-6 gap-px-12 text-center animate-stagger"></div>
         </div>
 
         <!-- Dashboard Cards Grid -->
@@ -1051,6 +1020,7 @@
 
   <!-- Core Scripts -->
   <script src="/static/js/api.js"></script>
+  <script src="/static/js/portal-faq.js?v=1"></script>
   <script src="/static/js/portal.js"></script>
 </body>
 </html>

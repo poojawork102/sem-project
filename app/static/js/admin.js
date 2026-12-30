@@ -200,17 +200,30 @@ document.addEventListener('DOMContentLoaded', () => {
   // -------------------------------------------------------------
   // Render KPI Metrics
   // -------------------------------------------------------------
-  function renderKPIs() {
-    const apps = state.applicationsList;
-    const activities = state.activityList;
+  // All-time decision counts. Falls back to the loaded rows only if the summary call failed.
+  function decisionCounts() {
+    const allTime = state.summary && state.summary.all_time;
+    if (allTime) {
+      const by = allTime.by_action || {};
+      return { total: allTime.total || 0, allow: by.allow || 0, captcha: by.captcha || 0, block: by.block || 0 };
+    }
+    const decided = state.applicationsList.length ? state.applicationsList.map(x => x.status) : state.activityList.map(x => x.final_action);
+    return {
+      total: decided.length,
+      allow: decided.filter(x => x === 'allow').length,
+      captcha: decided.filter(x => x === 'captcha').length,
+      block: decided.filter(x => x === 'block').length,
+    };
+  }
 
-    // Use the server-reported total, not the loaded page length.
-    const totalCount = state.totalApplications;
-    // Decision breakdown uses the loaded page — accurate for the most recent batch.
-    const decided = apps.length ? apps.map(x => x.status) : activities.map(x => x.final_action);
-    const allowedCount = decided.filter(x => x === 'allow').length;
-    const captchaCount = decided.filter(x => x === 'captcha').length;
-    const blockedCount = decided.filter(x => x === 'block').length;
+  function renderKPIs() {
+    // Totals come from the server (SQL GROUP BY over ALL records), not from the loaded page,
+    // so the numbers stay correct once there are more rows than one page.
+    const counts = decisionCounts();
+    const totalCount = counts.total;
+    const allowedCount = counts.allow;
+    const captchaCount = counts.captcha;
+    const blockedCount = counts.block;
 
     document.getElementById('kpiTotalApps').textContent = totalCount;
     document.getElementById('kpiAllowedApps').textContent = allowedCount;
@@ -332,12 +345,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const container = document.getElementById('donutChartContainer');
     if (!container) return;
  
-    const decided = state.applicationsList.length ? state.applicationsList.map(x => x.status) : state.activityList.map(x => x.final_action);
-    const total = decided.length || 1;
-    const allowed = decided.filter(x => x === 'allow').length;
-    const captcha = decided.filter(x => x === 'captcha').length;
-    const blocked = decided.filter(x => x === 'block').length;
- 
+    const counts = decisionCounts();
+    const total = counts.total || 1;
+    const allowed = counts.allow;
+    const captcha = counts.captcha;
+    const blocked = counts.block;
+
     const allowedPct = Math.round((allowed / total) * 100);
     const captchaPct = Math.round((captcha / total) * 100);
     const blockedPct = Math.round((blocked / total) * 100);
@@ -408,9 +421,9 @@ document.addEventListener('DOMContentLoaded', () => {
   }
  
   function renderFunnelBars() {
-    const apps = state.applicationsList;
-    const total = apps.length;
-    const allowed = apps.filter(a => a.status === 'allow').length;
+    const counts = decisionCounts();
+    const total = counts.total;
+    const allowed = counts.allow;
     const flagged = total - allowed;
     const el = id => document.getElementById(id);
     if (el('funnel-total'))   el('funnel-total').textContent = total;
@@ -536,7 +549,7 @@ document.addEventListener('DOMContentLoaded', () => {
  
     container.innerHTML = topItems.map(item => {
       const timeStr = item.created_at ? new Date(item.created_at + (item.created_at.includes('Z') ? '' : 'Z')).toLocaleTimeString() : '—';
-      const riskClass = item.risk_score > 80 ? 'score-high' : (item.risk_score >= 40 ? 'score-med' : 'score-low');
+      const riskClass = item.risk_score >= BLOCK_THRESHOLD ? 'score-high' : (item.risk_score >= CAPTCHA_THRESHOLD ? 'score-med' : 'score-low');
       const actionBadge = item.final_action === 'allow' ? 'badge-success' : (item.final_action === 'captcha' ? 'badge-warning' : 'badge-danger');
  
       return `
@@ -619,9 +632,9 @@ document.addEventListener('DOMContentLoaded', () => {
  
     // Apply Risk Filter
     if (state.riskFilter !== 'all') {
-      if (state.riskFilter === 'low') list = list.filter(item => item.risk_score < 40);
-      else if (state.riskFilter === 'med') list = list.filter(item => item.risk_score >= 40 && item.risk_score <= 80);
-      else if (state.riskFilter === 'high') list = list.filter(item => item.risk_score > 80);
+      if (state.riskFilter === 'low') list = list.filter(item => item.risk_score < CAPTCHA_THRESHOLD);
+      else if (state.riskFilter === 'med') list = list.filter(item => item.risk_score >= CAPTCHA_THRESHOLD && item.risk_score < BLOCK_THRESHOLD);
+      else if (state.riskFilter === 'high') list = list.filter(item => item.risk_score >= BLOCK_THRESHOLD);
     }
  
     if (countDisplay) {
@@ -650,7 +663,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const initials = (item.full_name || 'U').split(' ').map(n => n[0]).join('').substring(0, 2).toUpperCase();
       const submittedDate = item.submitted_at ? new Date(item.submitted_at + (item.submitted_at.includes('Z') ? '' : 'Z')).toLocaleDateString() : '—';
       const riskScore = typeof item.risk_score === 'number' ? item.risk_score : 0;
-      const riskClass = riskScore > 80 ? 'score-high' : (riskScore >= 40 ? 'score-med' : 'score-low');
+      const riskClass = riskScore >= BLOCK_THRESHOLD ? 'score-high' : (riskScore >= CAPTCHA_THRESHOLD ? 'score-med' : 'score-low');
       const actionBadge = item.status === 'allow' ? 'badge-success' : (item.status === 'captcha' ? 'badge-warning' : 'badge-danger');
       const isSpam = item.confirmed_spam;
  
@@ -784,7 +797,10 @@ document.addEventListener('DOMContentLoaded', () => {
       reference_code: `LOG-${act.id}`,
       program: 'Undergraduate Program',
       admin_override_by: act.admin_override_by,
-      admin_note: act.admin_note
+      admin_note: act.admin_note,
+      xgb_prediction: act.xgb_prediction,
+      xgb_confidence: act.xgb_confidence,
+      reasoning_chain: act.reasoning_chain
     };
     state.selectedApp = app;
     renderDossierContent(app);
@@ -839,10 +855,10 @@ document.addEventListener('DOMContentLoaded', () => {
       </div>
  
       <!-- Security Breakdown -->
-      <div class="card p-20 ${app.risk_score > 80 ? 'bl-4-solid-danger' : (app.risk_score >= 40 ? 'bl-4-solid-warning' : 'bl-4-solid-success')}">
+      <div class="card p-20 ${app.risk_score >= BLOCK_THRESHOLD ? 'bl-4-solid-danger' : (app.risk_score >= CAPTCHA_THRESHOLD ? 'bl-4-solid-warning' : 'bl-4-solid-success')}">
         <div class="flex items-center justify-between mb-12">
           <h4 class="fs-0_95 text-navy-900">AdmitShield Security Engine Audit</h4>
-          <span class="score-pill ${app.risk_score > 80 ? 'score-high' : (app.risk_score >= 40 ? 'score-med' : 'score-low')}">
+          <span class="score-pill ${app.risk_score >= BLOCK_THRESHOLD ? 'score-high' : (app.risk_score >= CAPTCHA_THRESHOLD ? 'score-med' : 'score-low')}">
             Risk: ${esc((app.risk_score || 0).toFixed(1))} / 100
           </span>
         </div>
@@ -876,12 +892,16 @@ document.addEventListener('DOMContentLoaded', () => {
               ? "Classified as '" + app.xgb_prediction + "' with " + (app.xgb_confidence||0).toFixed(1) + '% confidence'
               : 'Model not trained yet — skipped';
             const finalVerdict = app.status;
-            const steps = [
-              { agent: 'RuleEngine', verdict: ruleVerdict, detail: ruleDetail, icon: '📏' },
-              { agent: 'IsolationForest', verdict: ifVerdict, detail: ifDetail, icon: '🌲' },
-              { agent: 'XGBoost', verdict: xgbVerdict, detail: xgbDetail, icon: '⚡' },
-              { agent: 'DecisionAggregator', verdict: finalVerdict, detail: 'Final decision: ' + (finalVerdict||'').toUpperCase() + ' — rule score is authoritative; ML agents are supplementary', icon: '🎯' },
-            ];
+            const icons = { RuleEngine: '📏', IsolationForest: '🌲', XGBoost: '⚡', DecisionAggregator: '🎯' };
+            // Prefer the chain saved at decision time; rebuild from columns only for old records.
+            const steps = (Array.isArray(app.reasoning_chain) && app.reasoning_chain.length)
+              ? app.reasoning_chain.map(st => ({ agent: st.agent, verdict: st.verdict, detail: st.detail, icon: icons[st.agent] || '•' }))
+              : [
+                { agent: 'RuleEngine', verdict: ruleVerdict, detail: ruleDetail, icon: '📏' },
+                { agent: 'IsolationForest', verdict: ifVerdict, detail: ifDetail, icon: '🌲' },
+                { agent: 'XGBoost', verdict: xgbVerdict, detail: xgbDetail, icon: '⚡' },
+                { agent: 'DecisionAggregator', verdict: finalVerdict, detail: 'Final decision: ' + (finalVerdict||'').toUpperCase() + ' — rule score is authoritative; ML agents are supplementary', icon: '🎯' },
+              ];
             return steps.map((s, i) => {
               const vClass = (s.verdict === 'pass' || s.verdict === 'allow' || s.verdict === 'normal') ? 'badge-success'
                 : (s.verdict === 'flag' || s.verdict === 'captcha' || s.verdict === 'anomaly') ? 'badge-warning'
@@ -1034,6 +1054,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (xgbSamplesCount) xgbSamplesCount.textContent = `${xgb.samples || 0} / ${xgb.minimum_samples || 30} required samples`;
     if (xgbAccuracy) xgbAccuracy.textContent = xgb.trained ? `${(xgb.accuracy * 100).toFixed(1)}%` : '—';
  
+    // Feature importance (what the XGBoost model relies on most)
+    const fiBox = document.getElementById('secXgbImportance');
+    if (fiBox) {
+      const entries = Object.entries(xgb.feature_importance || {}).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      fiBox.innerHTML = entries.length
+        ? '<div class="fs-0_75 text-muted mb-4">Top features</div>' + entries.map(([name, val]) =>
+            `<div class="flex items-center justify-between fs-0_75"><span>${esc(name)}</span><strong>${(val * 100).toFixed(0)}%</strong></div>`).join('')
+        : '';
+    }
     const confirmedSpamCount = state.applicationsList.filter(x => x.confirmed_spam).length;
     if (spamRecordsCount) spamRecordsCount.textContent = `${confirmedSpamCount} confirmed spam records`;
   }
