@@ -892,7 +892,7 @@ document.addEventListener('DOMContentLoaded', () => {
               ? "Classified as '" + app.xgb_prediction + "' with " + (app.xgb_confidence||0).toFixed(1) + '% confidence'
               : 'Model not trained yet — skipped';
             const finalVerdict = app.status;
-            const icons = { RuleEngine: '📏', IsolationForest: '🌲', XGBoost: '⚡', DecisionAggregator: '🎯' };
+            const icons = { RuleEngine: '📏', IsolationForest: '🌲', XGBoost: '⚡', DecisionAggregator: '🎯', AdminOverride: '🧑‍⚖️' };
             // Prefer the chain saved at decision time; rebuild from columns only for old records.
             const steps = (Array.isArray(app.reasoning_chain) && app.reasoning_chain.length)
               ? app.reasoning_chain.map(st => ({ agent: st.agent, verdict: st.verdict, detail: st.detail, icon: icons[st.agent] || '•' }))
@@ -902,6 +902,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 { agent: 'XGBoost', verdict: xgbVerdict, detail: xgbDetail, icon: '⚡' },
                 { agent: 'DecisionAggregator', verdict: finalVerdict, detail: 'Final decision: ' + (finalVerdict||'').toUpperCase() + ' — rule score is authoritative; ML agents are supplementary', icon: '🎯' },
               ];
+            // Records overridden before the chain stored overrides: show the human decision from the saved note.
+            if (app.admin_override_by && !steps.some(st => st.agent === 'AdminOverride')) {
+              steps.push({ agent: 'AdminOverride', verdict: app.status, detail: app.admin_override_by + ' set the decision to ' + String(app.status || '').toUpperCase() + '. Note: ' + (app.admin_note || 'none recorded'), icon: '🧑‍⚖️' });
+            }
             return steps.map((s, i) => {
               const vClass = (s.verdict === 'pass' || s.verdict === 'allow' || s.verdict === 'normal') ? 'badge-success'
                 : (s.verdict === 'flag' || s.verdict === 'captcha' || s.verdict === 'anomaly') ? 'badge-warning'
@@ -1053,6 +1057,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (xgbTrainedText) xgbTrainedText.textContent = xgb.trained ? 'Active & Trained' : 'Not Trained Yet';
     if (xgbSamplesCount) xgbSamplesCount.textContent = `${xgb.samples || 0} / ${xgb.minimum_samples || 30} required samples`;
     if (xgbAccuracy) xgbAccuracy.textContent = xgb.trained ? `${(xgb.accuracy * 100).toFixed(1)}%` : '—';
+    const xgbCaveat = document.getElementById('secXgbCaveat');
+    if (xgbCaveat) {
+      const overrides = xgb.admin_overrides || 0;
+      const circular = xgb.trained && overrides < (xgb.samples || 0) * 0.1;
+      xgbCaveat.textContent = circular
+        ? `Mostly circular: only ${overrides} of ${xgb.samples || 0} labels come from admin overrides (the rest copy the rules). Do not read this accuracy as a real-world result.`
+        : '';
+      xgbCaveat.classList.toggle('hidden', !circular);
+    }
  
     // Feature importance (what the XGBoost model relies on most)
     const fiBox = document.getElementById('secXgbImportance');

@@ -244,22 +244,35 @@
   // ---------------------------------------------------------------
   // Initialize when DOM is ready — but only if Gemini is configured
   // ---------------------------------------------------------------
+  // The assistant is admin-only: keep it hidden while the sign-in screen is showing.
+  function hideOnLoginScreen() {
+    const login = document.getElementById('loginView');
+    if (!login) return;
+    const sync = () => {
+      const hidden = getComputedStyle(login).display !== 'none';
+      document.getElementById('chatFab')?.classList.toggle('hidden', hidden);
+      if (hidden) document.getElementById('chatPanel')?.classList.remove('open', 'active');
+    };
+    new MutationObserver(sync).observe(login, { attributes: true, attributeFilter: ['style', 'class'] });
+    sync();
+  }
+
   async function initIfAvailable() {
     const token = sessionStorage.getItem('admin_token');
-    if (!token) { injectWidget(); return; }  // Show widget; it'll prompt login on use
+    if (!token) { injectWidget(); hideOnLoginScreen(); return; }
     try {
       const res = await fetch('/v1/admin/chatbot-status', {
         headers: { 'Authorization': 'Bearer ' + token }
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.available) injectWidget();
+        if (data.available) { injectWidget(); hideOnLoginScreen(); }
         // If not available, simply don't show the chat widget
       } else {
         // Can't check status (e.g. 401) — show widget, errors handled on send
-        injectWidget();
+        injectWidget(); hideOnLoginScreen();
       }
-    } catch { injectWidget(); }
+    } catch { injectWidget(); hideOnLoginScreen(); }
   }
 
   if (document.readyState === 'loading') {

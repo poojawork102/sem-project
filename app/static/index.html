@@ -480,6 +480,7 @@
                   <span>Accuracy:</span>
                   <strong id="secXgbAccuracy">—</strong>
                 </div>
+                <div id="secXgbCaveat" class="fs-0_75 text-warning mt-6 hidden"></div>
                 <div id="secXgbImportance" class="mt-8"></div>
               </div>
               <button class="btn btn-secondary btn-sm w-100pct" id="trainXgbBtn">
@@ -532,11 +533,11 @@
             <div class="grid grid-cols-3 gap-px-16">
               <div class="bg-card-subtle p-16 radius-md">
                 <strong class="text-brand-blue d-block mb-4">Per-IP Velocity (40% Weight)</strong>
-                <p class="fs-0_8 text-secondary">Triggers if an IP submits more than 3 applications in a 60-second window.</p>
+                <p class="fs-0_8 text-secondary">Counts submissions from one IP in 60 seconds; reaching the limit adds the full 40 points, below it adds a share.</p>
               </div>
               <div class="bg-card-subtle p-16 radius-md">
                 <strong class="text-brand-indigo d-block mb-4">Duplicate Detection (30% Weight)</strong>
-                <p class="fs-0_8 text-secondary">Exact email match check and 90% name-similarity metric against registered database.</p>
+                <p class="fs-0_8 text-secondary">Exact email match, a 90% look-alike name (only with another signal), and reused phone, date of birth or near-identical statement. Two or more reused data points block automatically.</p>
               </div>
               <div class="bg-card-subtle p-16 radius-md">
                 <strong class="text-success d-block mb-4">Flood Velocity (30% Weight)</strong>
@@ -710,6 +711,6 @@
   <!-- Core Scripts -->
   <script src="/static/js/api.js?v=2"></script>
   <script src="/static/js/admin.js?v=2"></script>
-  <script src="/static/js/chatbot.js?v=2"></script>
+  <script src="/static/js/chatbot.js?v=3"></script>
 </body>
 </html>

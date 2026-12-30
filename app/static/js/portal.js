@@ -368,8 +368,8 @@ document.addEventListener('DOMContentLoaded', () => {
             program: payload.program,
             full_name: payload.full_name,
             email: payload.email,
-            status: result.action === 'allow' ? 'Application received' : (result.action === 'captcha' ? 'Verification required' : 'Held for review'),
-            raw_status: result.action,
+            status: result.action === 'allow' ? 'Application received' : (result.action === 'captcha' ? 'Verification required' : 'Application held for review'),
+            stage: stageOf(result.action),
             submitted_at: result.created_at || new Date().toISOString()
           });
           Toast.show('Application Submitted!', `Your reference code is ${result.reference_code}`, 'success');
@@ -419,6 +419,9 @@ document.addEventListener('DOMContentLoaded', () => {
     modal.classList.add('active');
   }
 
+  // Public wording only: the portal never shows internal action names.
+  function stageOf(action) { return action === 'allow' ? 'received' : (action === 'captcha' ? 'verification' : 'review'); }
+
   // --- Turnstile CAPTCHA challenge flow ---
   let _turnstileSiteKey = null;
   let _turnstileWidgetId = null;
@@ -465,8 +468,14 @@ document.addEventListener('DOMContentLoaded', () => {
         callback: async (token) => {
           // Token received — verify server-side.
           try {
-            await Api.verifyCaptcha(result.reference_code, payload.email, token);
+            const verified = await Api.verifyCaptcha(result.reference_code, payload.email, token);
             modal.classList.remove('active');
+            if (verified && verified.status === 'held_for_review') {
+              // Human check passed, but this email was already used: it stays with the admissions team.
+              showSubmissionReceipt(result, payload);
+              Toast.show('Verified - held for review', 'This email was used in an earlier application, so the admissions team will review it.', 'warning');
+              return;
+            }
             // Update result to show as allowed after captcha pass.
             result.action = 'allow';
             showSubmissionReceipt(result, payload);
@@ -476,7 +485,7 @@ document.addEventListener('DOMContentLoaded', () => {
               full_name: payload.full_name,
               email: payload.email,
               status: 'Application received',
-              raw_status: 'allow',
+              stage: 'received',
               submitted_at: result.created_at || new Date().toISOString()
             });
             Toast.show('Verification Passed!', 'Your application has been verified and submitted.', 'success');
@@ -573,9 +582,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!statusResultContainer) return;
 
     const submittedDate = appData.submitted_at ? new Date(appData.submitted_at + (appData.submitted_at.includes('Z') ? '' : 'Z')).toLocaleString() : 'Recent';
-    const isAllowed = appData.raw_status === 'allow' || appData.status.includes('received') || appData.status.includes('Approved');
-    const isCaptcha = appData.raw_status === 'captcha' || appData.status.includes('Verification');
-    const isBlocked = appData.raw_status === 'block' || appData.status.includes('review') || appData.status.includes('held');
+    const isAllowed = appData.stage === 'received';
+    const isCaptcha = appData.stage === 'verification';
 
     let badgeClass = isAllowed ? 'badge-success' : (isCaptcha ? 'badge-warning' : 'badge-danger');
 
@@ -592,6 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </p>
           </div>
           <div>
+            ${isCaptcha ? '<button class="btn btn-primary btn-sm mb-8" id="resumeCaptchaBtn">Complete verification</button><br>' : ''}
             <button class="btn btn-secondary btn-sm" data-action="print">
               <svg class="w-16px h-16px" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
               Print Slip
@@ -672,6 +681,15 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
       </div>
     `;
+
+    document.getElementById('resumeCaptchaBtn')?.addEventListener('click', () => {
+      // Applicants who closed the verification popup can finish it here.
+      const email = statusForm?.querySelector('input[name="email"]')?.value.trim() || '';
+      showCaptchaChallenge(
+        { reference_code: appData.reference_code, created_at: appData.submitted_at, action: 'captcha' },
+        { email, full_name: appData.full_name || '', program: appData.program || '' },
+      );
+    });
   }
 
   // Update Student Dashboard view
@@ -687,11 +705,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (dashDate && data.submitted_at) dashDate.textContent = new Date(data.submitted_at).toLocaleDateString();
 
     // allow -> verification finished, now in committee review; captcha/block -> still at verification.
-    renderStepper(data.raw_status === 'allow' ? 4 : 3);
+    renderStepper(data.stage === 'received' ? 3 : 2);
   }
 
   // Dashboard stepper: `done` = number of finished steps (-1 = no application yet).
-  const DASH_STEPS = ['Profile', 'Documents', 'Application', 'Verification', 'Review', 'Decision'];
+  const DASH_STEPS = ['Profile', 'Application', 'Verification', 'Review', 'Decision'];
   function renderStepper(done) {
     const container = document.getElementById('dashSteps');
     const fill = document.getElementById('dashProgressFill');
