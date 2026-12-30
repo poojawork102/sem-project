@@ -298,8 +298,8 @@ def report_summary(_admin: str = Depends(require_admin), db: Session = Depends(g
 
 
 @app.get("/v1/admin/ai/status")
-def agent_status(_admin: str = Depends(require_admin)):
-    return ai_status()
+def agent_status(_admin: str = Depends(require_admin), db: Session = Depends(get_db)):
+    return ai_status(db)
 
 
 @app.post("/v1/admin/ai/train")
@@ -315,6 +315,12 @@ def xgboost_status(_admin: str = Depends(require_admin)):
 @app.post("/v1/admin/ai/xgboost/train")
 def train_xgboost(_admin: str = Depends(require_admin), db: Session = Depends(get_db)):
     return xgb_train(db)
+
+
+@app.get("/v1/admin/chatbot-status")
+def chatbot_status(_admin: str = Depends(require_admin)):
+    """Let the frontend know whether the AI chatbot is available."""
+    return {"available": bool(settings.gemini_api_key)}
 
 
 @app.post("/v1/admin/chat")

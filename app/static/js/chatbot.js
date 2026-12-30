@@ -242,11 +242,29 @@
   }
 
   // ---------------------------------------------------------------
-  // Initialize when DOM is ready
+  // Initialize when DOM is ready — but only if Gemini is configured
   // ---------------------------------------------------------------
+  async function initIfAvailable() {
+    const token = sessionStorage.getItem('admin_token');
+    if (!token) { injectWidget(); return; }  // Show widget; it'll prompt login on use
+    try {
+      const res = await fetch('/v1/admin/chatbot-status', {
+        headers: { 'Authorization': 'Bearer ' + token }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.available) injectWidget();
+        // If not available, simply don't show the chat widget
+      } else {
+        // Can't check status (e.g. 401) — show widget, errors handled on send
+        injectWidget();
+      }
+    } catch { injectWidget(); }
+  }
+
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', injectWidget);
+    document.addEventListener('DOMContentLoaded', initIfAvailable);
   } else {
-    injectWidget();
+    initIfAvailable();
   }
 })();

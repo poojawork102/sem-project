@@ -56,35 +56,45 @@ def _features_for(
     payload_size: int,
     program: str,
     at: datetime | None = None,
+    exclude_id: int | None = None,
 ) -> list[float]:
-    """Extract an 8-dimensional feature vector for a single submission."""
+    """Extract an 8-dimensional feature vector for a single submission.
+
+    During training, pass ``exclude_id`` (the application's own primary key)
+    so that the row being scored is not counted in its own features.  Without
+    this, name_similarity_max is always 1.0 (the name compared with itself).
+    """
     at = at or datetime.utcnow()
     one_min = at - timedelta(minutes=1)
     five_min = at - timedelta(minutes=5)
     one_hour = at - timedelta(hours=1)
 
-    ip_1m = (
-        db.query(func.count(Application.id))
-        .filter(Application.ip_address == ip_address, Application.submitted_at >= one_min, Application.submitted_at < at)
-        .scalar()
-        or 0
+    ip_q = db.query(func.count(Application.id)).filter(
+        Application.ip_address == ip_address, Application.submitted_at >= one_min, Application.submitted_at < at
     )
-    ip_1h = (
-        db.query(func.count(Application.id))
-        .filter(Application.ip_address == ip_address, Application.submitted_at >= one_hour, Application.submitted_at < at)
-        .scalar()
-        or 0
+    ip_h_q = db.query(func.count(Application.id)).filter(
+        Application.ip_address == ip_address, Application.submitted_at >= one_hour, Application.submitted_at < at
     )
-    traffic_5m = (
-        db.query(func.count(Application.id))
-        .filter(Application.submitted_at >= five_min, Application.submitted_at < at)
-        .scalar()
-        or 0
-    )
-    email_seen = 1.0 if db.query(Application.id).filter(Application.email == email, Application.submitted_at < at).first() else 0.0
+    traffic_q = db.query(func.count(Application.id)).filter(Application.submitted_at >= five_min, Application.submitted_at < at)
+    email_q = db.query(Application.id).filter(Application.email == email, Application.submitted_at < at)
+    names_q = db.query(Application.full_name).order_by(Application.submitted_at.desc()).limit(200)
+
+    # During training, exclude the row itself so features reflect what the
+    # model would see at prediction time (the row hasn't been inserted yet).
+    if exclude_id is not None:
+        ip_q = ip_q.filter(Application.id != exclude_id)
+        ip_h_q = ip_h_q.filter(Application.id != exclude_id)
+        traffic_q = traffic_q.filter(Application.id != exclude_id)
+        email_q = email_q.filter(Application.id != exclude_id)
+        names_q = names_q.filter(Application.id != exclude_id)
+
+    ip_1m = ip_q.scalar() or 0
+    ip_1h = ip_h_q.scalar() or 0
+    traffic_5m = traffic_q.scalar() or 0
+    email_seen = 1.0 if email_q.first() else 0.0
 
     # Name similarity against recent applications (sample up to 200 for speed)
-    recent = db.query(Application.full_name).order_by(Application.submitted_at.desc()).limit(200).all()
+    recent = names_q.all()
     name_sim_max = max((similarity(full_name, r[0]) for r in recent), default=0.0)
 
     # Program popularity (normalized count in whole DB)
@@ -129,6 +139,7 @@ def train(db: Session) -> dict:
             len(app.payload.encode("utf-8")) if app.payload else 0,
             app.program or "",
             app.submitted_at,
+            exclude_id=app.id,
         )
         X.append(features)
         y.append(LABEL_MAP.get(app.status, 0))
@@ -145,6 +156,20 @@ def train(db: Session) -> dict:
             "message": "Need at least 2 different status classes to train. Add some suspicious/blocked data.",
         }
 
+    # Held-out evaluation: use 20% test split when enough samples exist,
+    # otherwise report training accuracy with an honest label.
+    from sklearn.model_selection import train_test_split
+
+    test_accuracy = None
+    if len(samples) >= 50:
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42, stratify=y
+        )
+    else:
+        # Too few samples for a meaningful split — train on all data.
+        X_train, y_train = X, y
+        X_test, y_test = None, None
+
     model = XGBClassifier(
         n_estimators=100,
         max_depth=5,
@@ -152,34 +177,49 @@ def train(db: Session) -> dict:
         objective="multi:softprob",
         num_class=3,
         eval_metric="mlogloss",
-        use_label_encoder=False,
         random_state=42,
         verbosity=0,
     )
-    model.fit(X, y)
+    model.fit(X_train, y_train)
 
-    # Evaluate on training data (for status display)
-    preds = model.predict(X)
-    accuracy = float(np.mean(preds == y))
+    train_preds = model.predict(X_train)
+    train_accuracy = float(np.mean(train_preds == y_train))
+
+    if X_test is not None:
+        test_preds = model.predict(X_test)
+        test_accuracy = float(np.mean(test_preds == y_test))
+
+    # Retrain on ALL data for the production model after evaluation
+    if X_test is not None:
+        model.fit(X, y)
 
     MODEL_PATH.parent.mkdir(exist_ok=True)
-    joblib.dump(
-        {
-            "model": model,
-            "samples": len(samples),
-            "accuracy": accuracy,
-            "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
-            "feature_names": FEATURE_NAMES,
-        },
-        MODEL_PATH,
-    )
+    result_meta = {
+        "model": model,
+        "samples": len(samples),
+        "train_accuracy": train_accuracy,
+        "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
+        "feature_names": FEATURE_NAMES,
+    }
+    if test_accuracy is not None:
+        result_meta["test_accuracy"] = test_accuracy
+    # Keep "accuracy" key pointing to the most honest number available
+    result_meta["accuracy"] = test_accuracy if test_accuracy is not None else train_accuracy
+    joblib.dump(result_meta, MODEL_PATH)
 
+    acc_label = (
+        f"{test_accuracy * 100:.1f}% held-out accuracy"
+        if test_accuracy is not None
+        else f"{train_accuracy * 100:.1f}% training accuracy (too few samples for a test split)"
+    )
     return {
         "trained": True,
         "samples": len(samples),
-        "accuracy": round(accuracy * 100, 1),
+        "accuracy": round((test_accuracy or train_accuracy) * 100, 1),
+        "train_accuracy": round(train_accuracy * 100, 1),
+        "test_accuracy": round(test_accuracy * 100, 1) if test_accuracy is not None else None,
         "class_distribution": {LABEL_NAMES[c]: int(np.sum(y == c)) for c in unique_classes},
-        "message": f"XGBoost trained on {len(samples)} samples with {accuracy * 100:.1f}% training accuracy.",
+        "message": f"XGBoost trained on {len(samples)} samples — {acc_label}.",
     }
 
 

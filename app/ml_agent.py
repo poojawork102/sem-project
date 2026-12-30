@@ -68,8 +68,15 @@ def assess(db: Session, full_name: str, email: str, ip_address: str, payload_siz
     return score, "anomaly" if raw < 0 else "normal"
 
 
-def status() -> dict:
+def status(db: Session | None = None) -> dict:
     if not MODEL_PATH.exists():
-        return {"trained": False, "minimum_samples": MIN_TRAINING_SAMPLES}
-    artifact = joblib.load(MODEL_PATH)
+        # Report how many eligible (approved) samples exist so the dashboard
+        # can show "8 / 20" instead of "0 / 20".
+        eligible = 0
+        if db is not None:
+            eligible = db.query(func.count(Application.id)).filter(Application.status == "allow").scalar() or 0
+        return {"trained": False, "minimum_samples": MIN_TRAINING_SAMPLES, "samples": eligible}
+    artifact = _load_model()
+    if artifact is None:
+        return {"trained": False, "minimum_samples": MIN_TRAINING_SAMPLES, "samples": 0}
     return {"trained": True, "samples": artifact["samples"], "features": FEATURE_NAMES}

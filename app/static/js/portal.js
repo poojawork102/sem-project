@@ -39,7 +39,11 @@ document.addEventListener('DOMContentLoaded', () => {
   const navMenu = document.getElementById('navMenu');
   if (mobileToggle && navMenu) {
     mobileToggle.addEventListener('click', () => {
-      navMenu.style.display = navMenu.style.display === 'flex' ? 'none' : 'flex';
+      navMenu.classList.toggle('open');
+    });
+    // Close menu when a nav link is clicked
+    navMenu.querySelectorAll('.nav-link').forEach(link => {
+      link.addEventListener('click', () => navMenu.classList.remove('open'));
     });
   }
 
@@ -306,6 +310,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Handle Final Submission
   if (form) {
+    // Reset idempotency key when the user edits any field — changed data = new submission.
+    form.addEventListener('input', () => { delete form.dataset.idempotencyKey; });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
 
@@ -329,12 +335,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const formData = new FormData(form);
         const payload = Object.fromEntries(formData.entries());
         // Idempotency key prevents duplicate submissions from double-clicks or retries.
-        payload.idempotency_key = crypto.randomUUID();
+        // Reuse the same key for retries so the server deduplicates them; only
+        // generate a new one when form content actually changes.
+        if (!form.dataset.idempotencyKey) {
+          form.dataset.idempotencyKey = crypto.randomUUID();
+        }
+        payload.idempotency_key = form.dataset.idempotencyKey;
 
         const result = await Api.submitApplication(payload);
 
-        // Clear local draft
+        // Clear local draft and idempotency key (new submission = new key)
         localStorage.removeItem(DRAFT_KEY);
+        delete form.dataset.idempotencyKey;
 
         // Store reference in local storage for quick status checks
         localStorage.setItem('admitshield_last_ref', result.reference_code);
