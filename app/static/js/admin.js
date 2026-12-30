@@ -910,7 +910,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 + '<div class="reasoning-step-header">'
                 + '<span class="reasoning-step-icon">' + s.icon + '</span>'
                 + '<span class="fw-600 fs-0_85">' + esc(s.agent) + '</span>'
-                + '<span class="badge ' + vClass + ' fs-0_7">' + esc(s.verdict) + '</span>'
+                + '<span class="badge ' + vClass + ' fs-0_7">' + esc(String(s.verdict || '').replace(/_/g, ' ')) + '</span>'
                 + '</div>'
                 + '<div class="fs-0_8 text-secondary mt-4">' + esc(s.detail) + '</div>'
                 + (i < steps.length - 1 ? '<div class="reasoning-connector">↓</div>' : '')

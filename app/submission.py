@@ -67,11 +67,13 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
             reasons.append("ML escalation: Isolation Forest anomaly overrides ALLOW → CAPTCHA")
 
         # Agentic reasoning chain: each agent explains its verdict. Saved with the audit log.
+        # The detector adds a "nothing found" sentence when no rule fires; that is not a signal.
+        signals = [r for r in reasons if not r.startswith("No duplicate")]
         reasoning = [
             AgentStep(
                 agent="RuleEngine",
                 verdict="block" if score >= _cfg.high_risk_threshold else ("flag" if score >= _cfg.captcha_threshold else "pass"),
-                detail=f"Risk score {score}/100 from {len(reasons)} signal(s): {'; '.join(reasons)}" if reasons else f"Risk score {score}/100 — no suspicious signals detected",
+                detail=f"Risk score {score}/100 from {len(signals)} signal(s): {'; '.join(signals)}" if signals else f"Risk score {score}/100 - no suspicious signals detected",
             ),
             AgentStep(
                 agent="IsolationForest",
