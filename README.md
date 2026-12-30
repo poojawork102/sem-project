@@ -1,98 +1,184 @@
-# AdmitShield
+# AdmitShield — Admissions Security
 
-Working college-admission portal plus the **Data Shuffling Attack Detection and Prevention System** described in the supplied SRS. Every applicant submission passes through the security agent before being recorded.
+An **agentic AI security system** for college admissions that detects and prevents data-shuffling attacks, duplicate submissions, and bot floods in real time.
 
-## What is implemented
+Every application passes through a multi-layer pipeline: deterministic rule scoring → Isolation Forest anomaly detection → XGBoost classification → Cloudflare Turnstile CAPTCHA enforcement → human-in-the-loop admin override. Decisions are explainable, auditable, and logged.
 
-| SRS requirement | Implementation |
-| --- | --- |
-| REQ-1 flood detection | rolling 5-minute counter; configurable 700-submission threshold |
-| REQ-2 duplicate detection | exact email and 90% name-similarity checks; indexed database fields |
-| REQ-3 per-IP rate limiting | configurable 3 submissions per minute signal |
-| REQ-4 and REQ-5 risk score | explainable weighted score: IP 40%, duplicate 30%, velocity 30% |
-| AI anomaly detection | optional Isolation Forest trained only from approved normal submissions; shown separately from the SRS rule score |
-| REQ-6 to REQ-8 actions | allow below 40, CAPTCHA at 40–80, block above 80 |
-| REQ-9 and REQ-10 dashboard | authenticated live dashboard, activity feed, and admin override endpoint |
-| REQ-11 reporting | midnight UTC daily CSV generation, authenticated export, and weekly trend graph |
-| REQ-12 safe cleanup | only applications explicitly marked `confirmed_spam` can be deleted; audit rows remain |
+## Architecture
 
-## Run locally
-
-1. Install Python 3.12 and create a virtual environment.
-
-   ```powershell
-   cd sem-project
-   py -3.12 -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   pip install -r requirements.txt
-   Copy-Item .env.example .env
-   ```
-
-2. Open `.env` and set a strong `JWT_SECRET` and a non-default `ADMIN_PASSWORD`. **The server refuses to start with the placeholder values.** Set `SUBMISSIONS_API_KEY` too if an external system will call `/v1/submissions` (it is disabled while empty).
-
-3. Start the API.
-
-   ```powershell
-   uvicorn app.main:app --reload
-   ```
-
-4. Open `http://127.0.0.1:8000/` for the applicant admission portal, `http://127.0.0.1:8000/admin` for the protected dashboard, or `http://127.0.0.1:8000/docs` for the API. Use `POST /v1/submissions` (header `X-API-Key`) as the integration endpoint for an external admission portal; the built-in portal uses `/v1/portal/applications`, which takes the applicant IP from the connection itself.
-
-5. Simulate repeated bot submissions in a second terminal.
-
-   ```powershell
-   python scripts/simulate_attack.py --attack --count 6 --api-key <SUBMISSIONS_API_KEY>
-   ```
-
-6. Run the baseline tests.
-
-   ```powershell
-   python -m pytest
-   ```
-
-## Train the AI agent
-
-The AI model needs at least 20 **normal, allowed** submissions before it can learn a baseline. With the API running, use a second terminal:
-
-```powershell
-python scripts/simulate_normal_traffic.py --count 25
+```
+┌─────────────┐   POST /v1/portal/applications   ┌──────────────────────────┐
+│  Applicant  │ ──────────────────────────────► │      FastAPI Server       │
+│   Portal    │ ◄────────────────────────────── │                          │
+└─────────────┘   { ref_code, action, score }    │  ┌────────────────────┐  │
+                                                  │  │  Rule Engine       │  │
+┌─────────────┐   POST /v1/submissions            │  │  (IP + dup + vel)  │  │
+│  External   │ ──────────────────────────────► │  └────────┬───────────┘  │
+│  System     │   X-API-Key header               │           ▼              │
+└─────────────┘                                   │  ┌────────────────────┐  │
+                                                  │  │  Isolation Forest  │  │
+┌─────────────┐   JWT auth                       │  │  (anomaly score)   │  │
+│   Admin     │ ──────────────────────────────► │  └────────┬───────────┘  │
+│  Dashboard  │ ◄────────────────────────────── │           ▼              │
+└─────────────┘   paginated apps, activity,      │  ┌────────────────────┐  │
+                  reports, overrides              │  │  XGBoost           │  │
+                                                  │  │  (classification)  │  │
+                                                  │  └────────┬───────────┘  │
+                                                  │           ▼              │
+                                                  │  ┌────────────────────┐  │
+                                                  │  │  Action Engine     │  │
+                                                  │  │  allow/captcha/    │  │
+                                                  │  │  block + Turnstile │  │
+                                                  │  └────────────────────┘  │
+                                                  │                          │
+                                                  │  SQLite (dev) / Postgres │
+                                                  └──────────────────────────┘
 ```
 
-Log in to the dashboard, click **Train AI agent**, then run a new attack simulation. The AI column will show a 0-100 anomaly score and `normal` or `anomaly`. The original rule score remains the authoritative SRS decision because it is directly explainable.
+## Tech Stack
 
-## Admin workflow
+| Layer | Technology |
+| --- | --- |
+| Backend | Python 3.11+, FastAPI, SQLAlchemy ORM |
+| ML Pipeline | scikit-learn Isolation Forest, XGBoost |
+| CAPTCHA | Cloudflare Turnstile (test keys for dev) |
+| Chatbot | Google Gemini with PII masking |
+| Auth | JWT (sessionStorage), rate-limited login |
+| Database | SQLite (dev), PostgreSQL 16 (Docker) |
+| CI/CD | GitHub Actions — ruff, pytest, bandit, pip-audit, Trivy, gitleaks |
+| Containerisation | Docker (non-root, healthcheck), docker-compose |
 
-1. Call `POST /auth/login` with the credentials in `.env`; copy `access_token`.
-2. In Swagger (`/docs`), click **Authorize** and enter `Bearer <access_token>`.
-3. Review `GET /v1/admin/activity`, use the override endpoint where needed, and export the daily CSV.
-4. Mark an application as `confirmed_spam=true` only after an admin review. The cleanup endpoint is intentionally unable to delete unconfirmed records.
+## Features
 
-## Important production work before launch
+**Security pipeline (agentic, multi-step):**
+- Per-IP rate limiting (3/min signal, configurable)
+- Duplicate detection (email match + 90% name similarity with secondary signal)
+- Traffic velocity scoring (5-min rolling window)
+- Isolation Forest unsupervised anomaly detection (4 features)
+- XGBoost supervised classification (8 features, trained on admin-override labels)
+- Cloudflare Turnstile CAPTCHA enforcement on medium-risk submissions
+- Explainable risk score: IP 40% + duplicate 30% + velocity 30%
+- Thread-safe submission lock to prevent race conditions
 
-- Put the API behind HTTPS and an API gateway; never trust a user-provided IP header directly. Have the gateway inject a trusted client IP.
-- Replace the demo single-admin environment credentials with your portal’s identity provider and role-based access control. Add 2FA if required.
-- Use PostgreSQL, database migrations (Alembic), Redis for distributed rolling counters, a dedicated background worker for the included midnight report generation, and a real CAPTCHA provider such as Cloudflare Turnstile or hCaptcha.
-- Train and evaluate the optional Isolation Forest only after collecting labelled, consented traffic. Keep these deterministic weighted signals as the administrator-facing explanation layer.
-- Add a frontend dashboard after the API is stable. This backend already supplies the activity, override, and report endpoints it needs.
+**Admin dashboard:**
+- Real-time application feed with risk scores, AI predictions, XAI breakdown
+- Admin override with audit trail (old → new action logged)
+- Paginated application list (50/page, configurable)
+- Activity log, daily CSV reports, weekly trend charts
+- Safe cleanup (only confirmed-spam rows deletable, audit rows preserved)
+- RAG-powered chatbot (Gemini + detection rules context, PII masked)
 
-## Docker option
+**DevSecOps:**
+- CI pipeline: linting (ruff), SAST (bandit), dependency audit (pip-audit), container scan (Trivy), secret detection (gitleaks)
+- Pre-commit hooks for local development
+- Structured logging (`admitshield.*` hierarchy)
+- CSP headers (`script-src 'self' https://challenges.cloudflare.com`)
+- XSS prevention via `esc()` helper + `textContent` rendering
+- Idempotency keys to prevent duplicate submissions
 
-Set `POSTGRES_PASSWORD` (and the other secrets) in `.env`, then run:
+## Run Locally
 
-```powershell
+```cmd
+cd sem-project
+py -3.11 -m venv .venv
+.venv\Scripts\activate.bat
+pip install -r requirements.txt
+copy .env.example .env
+```
+
+Edit `.env` — set a strong `JWT_SECRET` and a non-default `ADMIN_PASSWORD`. **The server refuses to start with placeholder values.**
+
+```cmd
+uvicorn app.main:app --reload
+```
+
+| URL | Purpose |
+| --- | --- |
+| `http://127.0.0.1:8000/` | Applicant portal |
+| `http://127.0.0.1:8000/admin` | Admin dashboard (login required) |
+| `http://127.0.0.1:8000/docs` | Swagger API docs |
+
+### Simulate traffic
+
+```cmd
+python scripts/simulate_normal_traffic.py --count 25
+python scripts/simulate_attack.py --attack --count 6 --api-key YOUR_KEY
+```
+
+### Train the AI models
+
+The Isolation Forest needs ≥20 normal submissions. After seeding normal traffic, log in to the dashboard and click **Train AI agent**. Run an attack simulation to see anomaly scores and XGBoost predictions.
+
+Admin overrides are used as ground-truth labels for XGBoost retraining, making the system improve from human corrections.
+
+### Run tests
+
+```cmd
+python -m pytest
+```
+
+91 tests covering: allow/captcha/block paths, IP escalation, duplicate detection, auth (401 without token), XSS regression, cleanup safety, pagination.
+
+## Docker
+
+```cmd
 docker compose up --build
 ```
 
-Compose points the API at the bundled Postgres automatically. The container runs as a non-root user and has a `/health` check.
+Runs FastAPI + PostgreSQL 16. Container uses a non-root user and has a `/health` endpoint. Set `POSTGRES_PASSWORD` in `.env`.
 
-## Security notes
+## Project Structure
 
-- Scores, thresholds and reasons are admin-only; applicants only see the outcome and a reference code.
-- Every page is served with a Content-Security-Policy (`script-src 'self'`); applicant text is HTML-escaped before display.
-- The admin token lives in `sessionStorage` (cleared when the tab closes). Production should move to an HttpOnly cookie plus CSRF protection.
-- Login attempts and status lookups are rate limited per IP, in memory (reset on restart, per process).
-- The CAPTCHA decision is **recorded only**: no challenge is shown yet.
-- The count-then-insert lock is per process; run a single worker or use a database lock for multiple workers.
-- The chatbot sends applicant names (emails are masked) to Google Gemini; do not enable it for real applicant data without consent.
+```
+app/
+├── main.py              # App factory, lifespan, CSP middleware
+├── config.py            # Pydantic settings, secret validation
+├── models.py            # SQLAlchemy models, Action enum
+├── database.py          # Engine, session, schema management
+├── routers/
+│   ├── auth.py          # Login, JWT, rate limiting
+│   ├── portal.py        # Public portal, submissions, CAPTCHA, status
+│   └── admin.py         # Dashboard, overrides, reports, cleanup
+├── submission.py        # Core decision pipeline (rules → ML → action)
+├── detector.py          # Rule-based scoring engine
+├── features.py          # Shared feature extraction (IF + XGBoost)
+├── ml_agent.py          # Isolation Forest training + prediction
+├── xgboost_agent.py     # XGBoost training + prediction
+├── chatbot.py           # Gemini RAG chatbot with PII masking
+├── reports.py           # CSV generation + trend charts
+└── static/
+    ├── index.html        # Admin dashboard page
+    ├── portal.html       # Applicant portal page
+    ├── css/              # design-system.css, admin.css, portal.css
+    └── js/               # admin.js, portal.js, api.js, chatbot.js
+scripts/
+├── simulate_normal_traffic.py   # Faker-based normal submissions
+├── simulate_attack.py           # Attack pattern simulator
+├── seed_data.py                 # Bulk seed via submission pipeline
+└── import_csv.py                # CSV import via submission pipeline
+tests/
+├── conftest.py                  # TestClient + in-memory SQLite
+├── test_logic.py                # Core pipeline tests
+├── test_phase1_security.py      # Security-focused tests
+└── test_xss_escaping.py         # XSS regression tests
+```
 
-Never commit `.env`, database files, reports containing applicant data, or real CAPTCHA/email credentials.
+## Security Notes
+
+- Risk scores and reasons are admin-only; applicants see only the outcome and a 6-hex reference code.
+- Login attempts and status lookups are rate-limited per IP (in-memory, reset on restart).
+- Admin token lives in `sessionStorage` (cleared on tab close). Production should use HttpOnly cookies + CSRF.
+- The submission pipeline uses a thread lock to prevent count-then-insert race conditions (single worker; use a DB lock for multi-worker).
+- The chatbot masks applicant names before sending to Gemini. Do not enable with real applicant data without consent.
+
+## Known Limitations
+
+- **Single-process lock**: The thread lock in `submission.py` works for a single uvicorn worker. Multi-worker deployments need a database-level advisory lock.
+- **In-memory rate limiting**: Rate limit counters reset on server restart and are per-process. Production should use Redis.
+- **No Alembic migrations**: Schema changes use `ensure_schema` with ALTER TABLE. Production databases should use proper migrations.
+- **XGBoost training data**: The model trains on the same database it predicts on. A held-out 80/20 split is used, but a truly separate validation set would be better.
+- **CAPTCHA test keys**: Development uses Cloudflare Turnstile test keys that always pass. Replace with real site/secret keys for production.
+
+## License
+
+[MIT](LICENSE)
