@@ -169,7 +169,7 @@ def test_status_lookup_returns_only_minimal_fields(client):
     response = client.post("/v1/portal/application-status", json={"reference_code": created["reference_code"], "email": "priya@example.com"})
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"reference_code", "program", "submitted_at", "status", "raw_status", "full_name"}
+    assert set(data) == {"reference_code", "program", "submitted_at", "status", "stage", "full_name"}
     assert data["full_name"] == "Priya P."
     text = response.text
     for secret in ("9999999999", "2005-01-01", "personal statement", "priya@example.com"):

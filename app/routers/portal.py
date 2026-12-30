@@ -73,7 +73,8 @@ def captcha_config():
     return {"enabled": False}
 
 
-captcha_limiter = RateLimiter(max_events=10, window_seconds=300)
+# Generous: a campus or office shares one IP. Cloudflare itself rate-limits real abuse.
+captcha_limiter = RateLimiter(max_events=60, window_seconds=300)
 
 
 @router.post("/v1/portal/verify-captcha")
@@ -101,8 +102,11 @@ def verify_captcha(data: CaptchaVerifyIn, request: Request, db: Session = Depend
     if not success:
         raise HTTPException(status_code=400, detail=error)
 
-    application.status = Action.ALLOW.value
     log = db.query(ActivityLog).filter(ActivityLog.application_id == application.id).order_by(ActivityLog.created_at.desc()).first()
+    if log and any("Email exactly matches" in r for r in (log.reasons or [])):
+        # Passing the CAPTCHA proves a human is present, not that a re-used email is legitimate.
+        return {"status": "held_for_review", "action": Action.CAPTCHA.value, "reference_code": application.reference_code}
+    application.status = Action.ALLOW.value
     if log:
         log.final_action = Action.ALLOW.value
     db.commit()
@@ -131,6 +135,6 @@ def portal_application_status(data: ApplicationStatusIn, request: Request, db: S
         "program": application.program,
         "submitted_at": application.submitted_at,
         "status": labels.get(application.status, application.status),
-        "raw_status": application.status,
+        "stage": {Action.ALLOW.value: "received", Action.CAPTCHA.value: "verification"}.get(application.status, "review"),
         "full_name": mask_name(application.full_name),
     }

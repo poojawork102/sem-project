@@ -102,6 +102,10 @@ def override(activity_id: int, data: OverrideIn, admin: str = Depends(require_ad
     application = db.get(Application, record.application_id) if record.application_id else None
     if application:
         application.status = data.action
+    # Keep the history: the original agent steps stay, and the human decision is appended.
+    chain = list(record.reasoning_chain or [])
+    chain.append({"agent": "AdminOverride", "verdict": data.action, "detail": f"{admin} changed the decision from {old_action.upper()} to {data.action.upper()}. Note: {data.note}"})
+    record.reasoning_chain = chain
     db.commit()
     logger.info("override activity_id=%d old=%s new=%s by=%s", activity_id, old_action, data.action, admin)
     return {"id": record.id, "final_action": record.final_action, "overridden_by": admin}

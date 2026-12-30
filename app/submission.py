@@ -62,11 +62,12 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
         )
         action = choose_action(score)
 
-        # ML escalation: if Isolation Forest flags an anomaly and rules say ALLOW,
-        # escalate to CAPTCHA.  ML never overrides a BLOCK or downgrades severity.
-        if action == Action.ALLOW.value and agent_status == "anomaly":
+        # ML escalation: only when BOTH models agree. Isolation Forest alone flags about 5% of
+        # perfectly normal traffic by design, so it must be corroborated by XGBoost before a
+        # genuine applicant is challenged. ML never overrides a BLOCK or downgrades severity.
+        if action == Action.ALLOW.value and agent_status == "anomaly" and xgb_pred in (Action.CAPTCHA.value, Action.BLOCK.value):
             action = Action.CAPTCHA.value
-            reasons.append("ML escalation: Isolation Forest anomaly overrides ALLOW → CAPTCHA")
+            reasons.append("ML escalation: Isolation Forest and XGBoost both flag this submission -> CAPTCHA")
 
         # Agentic reasoning chain: each agent explains its verdict. Saved with the audit log.
         # The detector adds a "nothing found" sentence when no rule fires; that is not a signal.

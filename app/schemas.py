@@ -8,11 +8,21 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 MAX_PAYLOAD_BYTES = 20_000
 
 
+def _clean_name(value: str) -> str:
+    """Names are plain text: reject markup characters instead of storing them."""
+    value = value.strip()
+    if re.search(r"[<>{}\[\]\\;\"`]", value):
+        raise ValueError("Name contains invalid characters")
+    return value
+
+
 class SubmissionIn(BaseModel):
     full_name: str = Field(min_length=2, max_length=160)
     email: EmailStr
     ip_address: str = Field(min_length=3, max_length=64)
     payload: dict = Field(default_factory=dict)
+
+    _name_ok = field_validator("full_name")(_clean_name)
 
 
 class PortalApplicationIn(BaseModel):
@@ -26,6 +36,8 @@ class PortalApplicationIn(BaseModel):
     city: str = Field(min_length=2, max_length=100)
     statement: str = Field(min_length=20, max_length=2000)
     idempotency_key: str | None = Field(default=None, max_length=64, description="Client-generated UUID to prevent duplicate submissions")
+
+    _name_ok = field_validator("full_name")(_clean_name)
 
     @field_validator("phone")
     @classmethod

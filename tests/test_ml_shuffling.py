@@ -168,3 +168,81 @@ def test_models_train_automatically_and_old_records_are_rescored(api, admin_head
         assert "decision unchanged" in steps["XGBoost"]["detail"]
         newest = logs[-1]
         assert {s["agent"]: s["verdict"] for s in newest.reasoning_chain}["XGBoost"] != "skipped"
+
+
+# ---- QA-report regressions ----------------------------------------------------------------------
+
+def portal_body(name="Asha Verma", email="asha@example.com", **kw):
+    body = {"full_name": name, "email": email, "phone": kw.pop("phone", "9999999999"), "program": "BTech CSE",
+            "date_of_birth": kw.pop("dob", "2005-01-01"), "city": "Pune", "statement": kw.pop("statement", STATEMENT)}
+    body.update(kw)
+    return body
+
+
+def test_isolation_forest_alone_does_not_challenge_a_normal_applicant(api, monkeypatch):
+    from app import submission
+    monkeypatch.setattr(submission, "assess_ai", lambda *a, **k: (92.0, "anomaly"))
+    monkeypatch.setattr(submission, "xgb_predict", lambda *a, **k: ("allow", 99.0))
+    assert api.post("/v1/portal/applications", json=portal_body()).json()["action"] == "allow"
+
+
+def test_both_models_agreeing_still_escalates_to_captcha(api, monkeypatch):
+    from app import submission
+    monkeypatch.setattr(submission, "assess_ai", lambda *a, **k: (92.0, "anomaly"))
+    monkeypatch.setattr(submission, "xgb_predict", lambda *a, **k: ("captcha", 80.0))
+    assert api.post("/v1/portal/applications", json=portal_body("Ravi Kumar", "ravi@example.com")).json()["action"] == "captcha"
+
+
+def test_similar_statement_on_a_shared_ip_is_not_blocked(api, db_factory):
+    """Genuine students on one campus network often write alike; that must not mean BLOCK."""
+    similar = STATEMENT.replace("love", "enjoy")  # about 95% similar but not an identical copy
+    with db_factory() as db:
+        add_app(db, name="Old Applicant", email="old@example.com", phone="9000000001", dob="2003-03-03", statement=STATEMENT)
+        db.query(Application).update({Application.ip_address: "testclient"})
+        db.commit()
+    for i in range(4):  # push the IP past its per-minute limit
+        api.post("/v1/portal/applications", json=portal_body(f"Student Number{i}", f"s{i}@example.com", phone=f"91000000{i:02d}", dob=f"2004-04-{i + 1:02d}", statement=f"Totally different statement {i} about my interest in robotics and design."))
+    result = api.post("/v1/portal/applications", json=portal_body("Kavya Menon", "kavya@example.com", phone="9222222222", dob="2004-05-05", statement=similar)).json()
+    assert result["action"] != "block"
+
+
+def test_reused_email_is_never_silently_allowed(api, db_factory, monkeypatch):
+    from unittest.mock import patch
+    monkeypatch.setattr("app.config.settings.turnstile_site_key", "site")
+    monkeypatch.setattr("app.config.settings.turnstile_secret_key", "secret")
+    first = api.post("/v1/portal/applications", json=portal_body("Asha Verma", "same@example.com")).json()
+    second = api.post("/v1/portal/applications", json=portal_body("Someone Else", "same@example.com", phone="9111111111", dob="2003-02-02", statement="A completely different personal statement about marine biology research.")).json()
+    assert first["action"] == "allow" and second["action"] == "captcha"
+    with db_factory() as db:
+        log = db.query(ActivityLog).filter(ActivityLog.email == "same@example.com").order_by(ActivityLog.id.desc()).first()
+        assert any("Email exactly matches" in r for r in log.reasons)
+    with patch("app.captcha.httpx.post") as mock_post:
+        mock_post.return_value.json.return_value = {"success": True}
+        mock_post.return_value.raise_for_status = lambda: None
+        verified = api.post("/v1/portal/verify-captcha", json={"reference_code": second["reference_code"], "email": "same@example.com", "turnstile_token": "valid-token-from-turnstile"})
+    assert verified.json()["status"] == "held_for_review"
+    status = api.post("/v1/portal/application-status", json={"reference_code": second["reference_code"], "email": "same@example.com"}).json()
+    assert status["stage"] == "verification" and "raw_status" not in status
+
+
+def test_names_with_markup_are_rejected(api):
+    assert api.post("/v1/portal/applications", json=portal_body("<img src=x onerror=alert(1)>", "x@example.com")).status_code == 422
+    assert api.post("/v1/portal/applications", json=portal_body("Zoë O'Brien-Lee", "zoe@example.com")).status_code == 200
+
+
+def test_override_is_kept_in_the_reasoning_chain_and_note_is_served(api, admin_headers, db_factory):
+    api.post("/v1/portal/applications", json=portal_body())
+    with db_factory() as db:
+        activity_id = db.query(ActivityLog).first().id
+    r = api.put(f"/v1/admin/activity/{activity_id}/override", json={"action": "block", "note": "Verified by phone: fraudulent"}, headers=admin_headers)
+    assert r.status_code == 200
+    item = api.get("/v1/admin/applications", headers=admin_headers).json()["items"][0]
+    assert item["admin_note"] == "Verified by phone: fraudulent"
+    last = item["reasoning_chain"][-1]
+    assert last["agent"] == "AdminOverride" and last["verdict"] == "block" and "fraudulent" in last["detail"]
+    assert item["reasoning_chain"][0]["agent"] == "RuleEngine"  # original steps are kept
+
+
+def test_interactive_docs_are_off_by_default(api):
+    assert api.get("/docs").status_code == 404
+    assert api.get("/openapi.json").status_code == 404

@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from .config import validate_secrets
+from .config import settings, validate_secrets
 from .database import ensure_schema
 from .routers import admin, auth, portal
 from .scheduler import scheduler, start_scheduler
@@ -33,7 +33,12 @@ async def lifespan(application: FastAPI):
     logger.info("AdmitShield stopped")
 
 
-app = FastAPI(title="AdmitShield Agent API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="AdmitShield Agent API", version="1.0.0", lifespan=lifespan,
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
+)
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
 # Register routers

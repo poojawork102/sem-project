@@ -19,7 +19,7 @@ from .models import Action, Application
 HARD_RULE_SCORE = 100.0
 NAME_COMPARE_ROWS = 1000
 NAME_SIMILARITY_THRESHOLD = 0.90
-STATEMENT_SIMILARITY_THRESHOLD = 0.85
+STATEMENT_SIMILARITY_THRESHOLD = 0.95  # near-copy; genuine students often write alike, so 85% was too eager
 
 
 def similarity(left: str, right: str) -> float:
@@ -107,8 +107,14 @@ def analyse_submission(
     # Hard rule: two or more shuffling signals (e.g. same phone AND same DOB) is decisive
     if len(shuffling_signals) >= 2:
         score = HARD_RULE_SCORE
-    # Also hard-rule when IP over limit AND any duplicate
-    hard_rule_hit = ip_count >= settings.rapid_submission_limit and duplicate_signal == 1.0
+    # Also hard-rule when the IP is over its limit AND an IDENTITY duplicate exists (same email or phone).
+    # A look-alike name or statement is not identity: on a shared campus network genuine students
+    # would otherwise be blocked.
+    identity_duplicate = exact_email or has_phone_match
+    hard_rule_hit = ip_count >= settings.rapid_submission_limit and identity_duplicate
+    # Re-using an email under another application always needs verification (never a silent allow).
+    if exact_email and score < settings.captcha_threshold:
+        score = float(settings.captcha_threshold)
     if hard_rule_hit:
         score = HARD_RULE_SCORE
     reasons: list[str] = []
@@ -122,7 +128,7 @@ def analyse_submission(
         # Below the limit the IP still adds score (40% weight); say so instead of an unexplained number.
         reasons.append(f"IP already submitted {ip_count} time(s) in the last minute (limit {settings.rapid_submission_limit}) adds {ip_signal * 40:.0f} points")
     if exact_email:
-        reasons.append("Email exactly matches an existing application")
+        reasons.append("Email exactly matches an existing application - held for verification and review")
     elif similar_name_counts:
         reasons.append(f"Name is {best_name_similarity:.0%} similar to an existing application and the same IP/flood signal agrees")
     elif similar_name:
