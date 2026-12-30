@@ -134,3 +134,21 @@ class TestCSPAllowsTurnstile:
         csp = resp.headers.get("content-security-policy", "")
         assert "https://challenges.cloudflare.com" in csp
         assert "frame-src https://challenges.cloudflare.com" in csp
+
+
+class TestVerifyHuman:
+    """QR landing page check: the server, not the browser, validates the Turnstile token."""
+
+    def test_valid_token_is_accepted(self, api, monkeypatch):
+        with patch("app.captcha.httpx.post") as mock_post:
+            mock_post.return_value.json.return_value = {"success": True}
+            mock_post.return_value.raise_for_status = lambda: None
+            resp = api.post("/v1/portal/verify-human", json={"turnstile_token": "valid-token-from-turnstile"})
+        assert resp.status_code == 200 and resp.json() == {"status": "verified"}
+
+    def test_failed_token_is_rejected(self, api):
+        with patch("app.captcha.httpx.post") as mock_post:
+            mock_post.return_value.json.return_value = {"success": False, "error-codes": ["invalid-input-response"]}
+            mock_post.return_value.raise_for_status = lambda: None
+            resp = api.post("/v1/portal/verify-human", json={"turnstile_token": "bad-token-from-turnstile"})
+        assert resp.status_code == 400

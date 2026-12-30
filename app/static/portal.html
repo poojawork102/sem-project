@@ -1023,9 +1023,30 @@
     </div>
   </div>
 
+  <!-- Shown when the site is opened from a receipt QR code: human check, then the Status page -->
+  <div class="modal-backdrop" id="qrGateModal">
+    <div class="modal-container">
+      <div class="receipt-card">
+        <div class="receipt-header">
+          <div>
+            <div class="fs-0_75 tt-uppercase ls-em-0_08 fw-700 text-brand-blue mb-4">AdmitShield</div>
+            <h3 class="fs-1_4 text-navy-900">Verify you are human</h3>
+          </div>
+          <div class="badge badge-info"><span class="badge-dot"></span> Automatic security check</div>
+        </div>
+        <p class="fs-0_875 text-muted mb-16">
+          You opened this page from an application receipt. Complete the quick check below to view your application status.
+        </p>
+        <div id="qrGateWidget" class="flex justify-center mb-24"></div>
+        <div id="qrGateError" class="bg-brand-blue-tint-bg bd-1-solid-brand-blue-tint-border radius-md p-14 fs-0_825 text-brand-blue-tint-text mb-16 hidden"></div>
+        <div class="fs-0_75 text-muted text-center">Protected by Cloudflare Turnstile</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Core Scripts -->
   <script src="/static/js/vendor/qrcode.js?v=1"></script>
-  <script src="/static/js/qr-receipt.js?v=1"></script>
+  <script src="/static/js/qr-receipt.js?v=2"></script>
   <script src="/static/js/api.js"></script>
   <script src="/static/js/portal-faq.js?v=1"></script>
   <script src="/static/js/portal.js"></script>

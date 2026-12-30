@@ -25,15 +25,43 @@
     if (hint) hint.textContent = 'Scan with your phone to open the Status page. You will still need your registered email.';
   };
 
-  // Opened from a QR scan: /?ref=CAP-... -> jump to Status with the code filled in.
-  window.addEventListener('load', function () { // after portal.js has wired the tab navigation
-    const ref = new URLSearchParams(location.search).get('ref');
-    if (!ref || !/^[A-Za-z0-9-]{6,40}$/.test(ref)) return;
+  // Opened from a QR scan (/?ref=CAP-...): show a human check first, then open the Status page.
+  function openStatus(ref) {
     const input = document.querySelector('#statusCheckForm input[name="reference_code"]');
     if (input) input.value = ref.toUpperCase();
     const link = document.querySelector('[data-tab-target="tab-status"]');
     if (link) link.click();
     const email = document.querySelector('#statusCheckForm input[name="email"]');
     if (email) email.focus();
+  }
+
+  window.addEventListener('load', async function () { // after portal.js has wired the tab navigation
+    const ref = new URLSearchParams(location.search).get('ref');
+    if (!ref || !/^[A-Za-z0-9-]{6,40}$/.test(ref)) return;
+    const modal = document.getElementById('qrGateModal');
+    const box = document.getElementById('qrGateWidget');
+    const err = document.getElementById('qrGateError');
+    let siteKey = null;
+    try {
+      const cfg = await Api.request('/v1/portal/captcha-config');
+      if (cfg.enabled) siteKey = cfg.site_key;
+    } catch (_) { /* fall through to the no-widget path */ }
+    if (!modal || !box || !siteKey || !window.turnstile) { openStatus(ref); return; }
+    modal.classList.add('active');
+    window.turnstile.render(box, {
+      sitekey: siteKey,
+      callback: async function (token) {
+        try {
+          await Api.request('/v1/portal/verify-human', { method: 'POST', body: JSON.stringify({ turnstile_token: token }) });
+          modal.classList.remove('active');
+          history.replaceState(null, '', location.pathname + '#status'); // drop ?ref= from the address bar
+          openStatus(ref);
+        } catch (e) {
+          err.textContent = 'Verification failed. Please try again.';
+          err.classList.remove('hidden');
+          window.turnstile.reset();
+        }
+      },
+    });
   });
 })();
