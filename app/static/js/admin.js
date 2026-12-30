@@ -141,7 +141,7 @@ document.addEventListener('DOMContentLoaded', () => {
       ]);
  
       state.activityList = activityData || [];
-      state.applicationsList = appsData || [];
+      state.applicationsList = (appsData && appsData.items) ? appsData.items : (appsData || []);
       state.summary = summaryData || {};
       state.aiStatus = aiData || {};
       state.xgbStatus = xgbData || {};

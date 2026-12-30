@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from app import main, ml_agent, xgboost_agent
 from app.config import settings
 from app.database import Base, get_db
+from app.routers import auth as auth_router, portal as portal_router
 
 ADMIN_USER, ADMIN_PASS = "admin", "test-admin-password"
 
@@ -31,8 +32,8 @@ def isolated_app(tmp_path, monkeypatch):
     monkeypatch.setattr(xgboost_agent, "MODEL_PATH", tmp_path / "xgboost_model.joblib")
     monkeypatch.setattr(settings, "admin_username", ADMIN_USER)
     monkeypatch.setattr(settings, "admin_password", ADMIN_PASS)
-    main.login_limiter.clear()
-    main.status_limiter.clear()
+    auth_router.login_limiter.clear()
+    portal_router.status_limiter.clear()
     yield factory
     main.app.dependency_overrides.clear()
 

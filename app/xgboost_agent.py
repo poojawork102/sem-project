@@ -3,22 +3,22 @@
 Complements the unsupervised Isolation Forest by learning from labeled data
 (allow / captcha / block) to predict the appropriate action for new submissions.
 """
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 import joblib
 import numpy as np
-from sqlalchemy import func
 from sqlalchemy.orm import Session
 from xgboost import XGBClassifier
 
-from .detector import similarity
-from .models import Application
+from .features import XGBOOST_FEATURE_NAMES, xgboost_features
+from .models import ActivityLog, Application
 
 MODEL_PATH = Path("data/xgboost_model.joblib")
 MIN_TRAINING_SAMPLES = 30
 LABEL_MAP = {"allow": 0, "captcha": 1, "block": 2}
 LABEL_NAMES = {v: k for k, v in LABEL_MAP.items()}
+FEATURE_NAMES = XGBOOST_FEATURE_NAMES
 
 # Cache the loaded model in memory to avoid joblib.load per prediction/status call.
 _xgb_cache: dict | None = None
@@ -36,16 +36,6 @@ def _load_model() -> dict | None:
         _xgb_cache = joblib.load(MODEL_PATH)
         _xgb_mtime = mtime
     return _xgb_cache
-FEATURE_NAMES = (
-    "ip_submissions_last_minute",
-    "same_email_seen",
-    "submissions_last_five_minutes",
-    "payload_size_bytes",
-    "name_similarity_max",
-    "ip_submissions_last_hour",
-    "program_frequency",
-    "hour_of_day",
-)
 
 
 def _features_for(
@@ -58,66 +48,16 @@ def _features_for(
     at: datetime | None = None,
     exclude_id: int | None = None,
 ) -> list[float]:
-    """Extract an 8-dimensional feature vector for a single submission.
-
-    During training, pass ``exclude_id`` (the application's own primary key)
-    so that the row being scored is not counted in its own features.  Without
-    this, name_similarity_max is always 1.0 (the name compared with itself).
-    """
-    at = at or datetime.now(timezone.utc)
-    one_min = at - timedelta(minutes=1)
-    five_min = at - timedelta(minutes=5)
-    one_hour = at - timedelta(hours=1)
-
-    ip_q = db.query(func.count(Application.id)).filter(
-        Application.ip_address == ip_address, Application.submitted_at >= one_min, Application.submitted_at < at
-    )
-    ip_h_q = db.query(func.count(Application.id)).filter(
-        Application.ip_address == ip_address, Application.submitted_at >= one_hour, Application.submitted_at < at
-    )
-    traffic_q = db.query(func.count(Application.id)).filter(Application.submitted_at >= five_min, Application.submitted_at < at)
-    email_q = db.query(Application.id).filter(Application.email == email, Application.submitted_at < at)
-    names_q = db.query(Application.full_name).order_by(Application.submitted_at.desc()).limit(200)
-
-    # During training, exclude the row itself so features reflect what the
-    # model would see at prediction time (the row hasn't been inserted yet).
-    if exclude_id is not None:
-        ip_q = ip_q.filter(Application.id != exclude_id)
-        ip_h_q = ip_h_q.filter(Application.id != exclude_id)
-        traffic_q = traffic_q.filter(Application.id != exclude_id)
-        email_q = email_q.filter(Application.id != exclude_id)
-        names_q = names_q.filter(Application.id != exclude_id)
-
-    ip_1m = ip_q.scalar() or 0
-    ip_1h = ip_h_q.scalar() or 0
-    traffic_5m = traffic_q.scalar() or 0
-    email_seen = 1.0 if email_q.first() else 0.0
-
-    # Name similarity against recent applications (sample up to 200 for speed)
-    recent = names_q.all()
-    name_sim_max = max((similarity(full_name, r[0]) for r in recent), default=0.0)
-
-    # Program popularity (normalized count in whole DB)
-    total_apps = db.query(func.count(Application.id)).scalar() or 1
-    prog_count = db.query(func.count(Application.id)).filter(Application.program == program).scalar() or 0
-    prog_freq = prog_count / total_apps
-
-    hour = float(at.hour)
-
-    return [
-        float(ip_1m),
-        email_seen,
-        float(traffic_5m),
-        float(payload_size),
-        name_sim_max,
-        float(ip_1h),
-        prog_freq,
-        hour,
-    ]
+    """8-dimensional feature vector. Delegates to shared features module."""
+    return xgboost_features(db, full_name, email, ip_address, payload_size, program, at, exclude_id)
 
 
 def train(db: Session) -> dict:
-    """Train an XGBoost classifier on all labeled applications."""
+    """Train an XGBoost classifier on all labeled applications.
+
+    Labels come from admin overrides when available (ground truth from human
+    review), falling back to the rule-engine status otherwise.
+    """
     samples = db.query(Application).filter(Application.status.in_(["allow", "captcha", "block"])).order_by(Application.submitted_at).all()
 
     if len(samples) < MIN_TRAINING_SAMPLES:
@@ -127,6 +67,17 @@ def train(db: Session) -> dict:
             "minimum_samples": MIN_TRAINING_SAMPLES,
             "message": f"Need at least {MIN_TRAINING_SAMPLES} labeled applications. Currently have {len(samples)}.",
         }
+
+    # Build a map of admin overrides: application_id -> overridden final_action.
+    # Admin overrides are the authoritative label (human review), so they take
+    # precedence over the automated rule-engine status.
+    override_map: dict[int, str] = {}
+    overrides = db.query(ActivityLog.application_id, ActivityLog.final_action).filter(
+        ActivityLog.admin_override_by.isnot(None),
+        ActivityLog.application_id.isnot(None),
+    ).all()
+    for app_id, action in overrides:
+        override_map[app_id] = action
 
     X = []
     y = []
@@ -142,7 +93,9 @@ def train(db: Session) -> dict:
             exclude_id=app.id,
         )
         X.append(features)
-        y.append(LABEL_MAP.get(app.status, 0))
+        # Prefer admin override label over automated rule-engine label
+        label_str = override_map.get(app.id, app.status)
+        y.append(LABEL_MAP.get(label_str, 0))
 
     X = np.array(X)
     y = np.array(y)

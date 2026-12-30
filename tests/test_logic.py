@@ -126,7 +126,7 @@ def test_forged_token_is_rejected(api):
 def test_cleanup_deletes_only_confirmed_spam_and_keeps_audit_rows(api, admin_headers, db_factory):
     for i in range(3):
         api.post("/v1/portal/applications", json=portal_body(f"Cleanup Person{chr(97 + i) * 3}", f"c{i}@example.com"))
-    apps = api.get("/v1/admin/applications", headers=admin_headers).json()
+    apps = api.get("/v1/admin/applications", headers=admin_headers).json()["items"]
     spam_id = apps[0]["id"]
     assert api.put(f"/v1/admin/applications/{spam_id}/spam", params={"confirmed": True}, headers=admin_headers).status_code == 200
     result = api.post("/v1/admin/cleanup", headers=admin_headers).json()
@@ -138,7 +138,7 @@ def test_cleanup_deletes_only_confirmed_spam_and_keeps_audit_rows(api, admin_hea
 
 def test_override_updates_application_and_audit_log(api, admin_headers, db_factory):
     api.post("/v1/portal/applications", json=portal_body())
-    row = api.get("/v1/admin/applications", headers=admin_headers).json()[0]
+    row = api.get("/v1/admin/applications", headers=admin_headers).json()["items"][0]
     response = api.put(f"/v1/admin/activity/{row['activity_id']}/override", json={"action": "block", "note": "manual review"}, headers=admin_headers)
     assert response.status_code == 200
     with db_factory() as db:
@@ -150,6 +150,6 @@ def test_override_updates_application_and_audit_log(api, admin_headers, db_facto
 
 def test_override_rejects_unknown_action(api, admin_headers):
     api.post("/v1/portal/applications", json=portal_body())
-    row = api.get("/v1/admin/applications", headers=admin_headers).json()[0]
+    row = api.get("/v1/admin/applications", headers=admin_headers).json()["items"][0]
     response = api.put(f"/v1/admin/activity/{row['activity_id']}/override", json={"action": "allowed", "note": "typo"}, headers=admin_headers)
     assert response.status_code == 422

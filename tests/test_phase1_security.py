@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app import main, submission
 from app.config import Settings, settings, validate_secrets
 from app.database import Base, get_db
+from app.routers import auth as auth_router, portal as portal_router
 from app.detector import analyse_submission, choose_action
 from app.models import ActivityLog, Application
 
@@ -29,8 +30,8 @@ def client(session_factory):
             db.close()
 
     main.app.dependency_overrides[get_db] = override_db
-    main.login_limiter.clear()
-    main.status_limiter.clear()
+    auth_router.login_limiter.clear()
+    portal_router.status_limiter.clear()
     yield TestClient(main.app)
     main.app.dependency_overrides.clear()
 
