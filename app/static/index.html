@@ -561,12 +561,12 @@
             </div>
 
             <div class="card">
-              <h3 class="card-title mb-16">Enrollment Funnel Conversion</h3>
+              <h3 class="card-title mb-16">Screening Decision Distribution</h3>
               <div class="d-flex flexdir-column gap-px-14">
                 <div>
                   <div class="flex items-center justify-between fs-0_85 mb-4">
-                    <strong>Portal Registrations Initiated</strong>
-                    <span>100%</span>
+                    <strong>Total Submissions</strong>
+                    <span id="funnel-total">—</span>
                   </div>
                   <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
                     <div class="w-100pct h-100pct bg-brand-blue"></div>
@@ -574,23 +574,24 @@
                 </div>
                 <div>
                   <div class="flex items-center justify-between fs-0_85 mb-4">
-                    <strong>Security Screening Cleared (AdmitShield)</strong>
-                    <span>88%</span>
+                    <strong>Allowed</strong>
+                    <span id="funnel-allowed">—</span>
                   </div>
                   <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
-                    <div class="w-88pct h-100pct bg-brand-indigo"></div>
+                    <div id="funnel-allowed-bar" class="h-100pct bg-success" style="width:0%"></div>
                   </div>
                 </div>
                 <div>
                   <div class="flex items-center justify-between fs-0_85 mb-4">
-                    <strong>Credentials Verified</strong>
-                    <span>74%</span>
+                    <strong>Captcha / Blocked</strong>
+                    <span id="funnel-flagged">—</span>
                   </div>
                   <div class="bg-card-subtle h-8px radius-4 overflow-hidden">
-                    <div class="w-74pct h-100pct bg-success"></div>
+                    <div id="funnel-flagged-bar" class="h-100pct bg-warning" style="width:0%"></div>
                   </div>
                 </div>
               </div>
+              <p class="fs-0_775 text-muted mt-12">Computed from live application data.</p>
             </div>
           </div>
         </div>

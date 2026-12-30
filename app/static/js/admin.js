@@ -238,6 +238,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderWeeklyTrendChart();
     renderDecisionDonutChart();
     renderProgramsDistributionChart();
+    renderFunnelBars();
   }
  
   function renderWeeklyTrendChart() {
@@ -397,6 +398,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }).join('') || '<div class="text-muted fs-0_85">No application data available yet.</div>';
   }
  
+  function renderFunnelBars() {
+    const apps = state.applicationsList;
+    const total = apps.length;
+    const allowed = apps.filter(a => a.status === 'allow').length;
+    const flagged = total - allowed;
+    const el = id => document.getElementById(id);
+    if (el('funnel-total'))   el('funnel-total').textContent = total;
+    if (el('funnel-allowed')) el('funnel-allowed').textContent = total ? `${allowed} (${Math.round(allowed/total*100)}%)` : '—';
+    if (el('funnel-flagged')) el('funnel-flagged').textContent = total ? `${flagged} (${Math.round(flagged/total*100)}%)` : '—';
+    if (el('funnel-allowed-bar')) el('funnel-allowed-bar').style.width = total ? `${Math.round(allowed/total*100)}%` : '0%';
+    if (el('funnel-flagged-bar')) el('funnel-flagged-bar').style.width = total ? `${Math.round(flagged/total*100)}%` : '0%';
+  }
+
   // -------------------------------------------------------------
   // Render Live Activity Feed
   // -------------------------------------------------------------

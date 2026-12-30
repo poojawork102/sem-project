@@ -205,7 +205,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // LocalStorage Draft Save & Restore
-  const DRAFT_KEY = 'northstar_admission_draft';
+  const DRAFT_KEY = 'admitshield_admission_draft';
 
   function autoSaveDraft() {
     if (!form) return;
@@ -337,8 +337,8 @@ document.addEventListener('DOMContentLoaded', () => {
         localStorage.removeItem(DRAFT_KEY);
 
         // Store reference in local storage for quick status checks
-        localStorage.setItem('northstar_last_ref', result.reference_code);
-        localStorage.setItem('northstar_last_email', payload.email);
+        localStorage.setItem('admitshield_last_ref', result.reference_code);
+        localStorage.setItem('admitshield_last_email', payload.email);
 
         // If the action is captcha AND Turnstile is configured, show the challenge.
         if (result.action === 'captcha' && !result.captcha_simulated) {
@@ -517,8 +517,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   if (statusForm) {
     // Pre-fill last ref if available
-    const lastRef = localStorage.getItem('northstar_last_ref');
-    const lastEmail = localStorage.getItem('northstar_last_email');
+    const lastRef = localStorage.getItem('admitshield_last_ref');
+    const lastEmail = localStorage.getItem('admitshield_last_email');
     if (lastRef) statusForm.querySelector('input[name="reference_code"]').value = lastRef;
     if (lastEmail) statusForm.querySelector('input[name="email"]').value = lastEmail;
 
