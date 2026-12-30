@@ -68,11 +68,27 @@ def test_similar_name_plus_same_ip_counts(db_factory):
     assert any("same IP/flood signal agrees" in r for r in reasons)
 
 
+_IP_TEST_STATEMENTS = [
+    "I want to study computer science because I love building software and solving algorithmic challenges.",
+    "My passion is marine biology, especially coral reef ecosystems and their conservation efforts worldwide.",
+    "Growing up on a farm taught me the value of agricultural innovation and sustainable food production methods.",
+    "I aspire to become a civil engineer and design earthquake resistant infrastructure for developing nations.",
+]
+
 def test_ip_escalation_reaches_captcha_then_block(api):
-    actions = [api.post("/v1/portal/applications", json=portal_body(f"Person Number{chr(97 + i) * 3}", f"p{i}@example.com")).json()["action"] for i in range(4)]
+    # Each submission uses a unique phone/DOB/statement so only the IP signal fires
+    actions = [api.post("/v1/portal/applications", json=portal_body(
+        f"Person Number{chr(97 + i) * 3}", f"p{i}@example.com",
+        phone=f"55501{i:04d}", date_of_birth=f"199{i}-06-15",
+        statement=_IP_TEST_STATEMENTS[i],
+    )).json()["action"] for i in range(4)]
     assert actions[:3] == ["allow", "allow", "allow"]
     assert actions[3] == "captcha"  # 4th request from the same IP in a minute
-    repeat = api.post("/v1/portal/applications", json=portal_body("Zed Quill", "p0@example.com")).json()
+    repeat = api.post("/v1/portal/applications", json=portal_body(
+        "Zed Quill", "p0@example.com",
+        phone="5559990000", date_of_birth="2004-12-31",
+        statement="A completely different personal statement about philosophy and ethics in modern governance.",
+    )).json()
     assert repeat["action"] == "block"  # over the IP limit AND a duplicate email
 
 

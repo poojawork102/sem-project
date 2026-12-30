@@ -1,4 +1,12 @@
-"""Explainable detection engine. The three SRS signals always explain the decision."""
+"""Explainable detection engine — the AI Security Agent's rules layer.
+
+Each submission passes through an agentic pipeline:
+  1. Rule-based signals (IP rate, duplicate identity, velocity, data-shuffling)
+  2. Isolation Forest anomaly detection (unsupervised)
+  3. XGBoost classification (supervised)
+  4. Final decision with full explanation chain
+"""
+import json as _json
 from datetime import datetime, timedelta
 from difflib import SequenceMatcher
 from sqlalchemy import func
@@ -10,13 +18,18 @@ from .models import Action, Application
 HARD_RULE_SCORE = 100.0
 NAME_COMPARE_ROWS = 1000
 NAME_SIMILARITY_THRESHOLD = 0.90
+STATEMENT_SIMILARITY_THRESHOLD = 0.85
 
 
 def similarity(left: str, right: str) -> float:
     return SequenceMatcher(None, left.lower().strip(), right.lower().strip()).ratio()
 
 
-def analyse_submission(db: Session, full_name: str, email: str, ip_address: str, at: datetime | None = None) -> tuple[float, list[str]]:
+def analyse_submission(
+    db: Session, full_name: str, email: str, ip_address: str,
+    phone: str = "", date_of_birth: str = "", statement: str = "",
+    at: datetime | None = None,
+) -> tuple[float, list[str]]:
     now = at or datetime.utcnow()
     minute_ago = now - timedelta(seconds=settings.rapid_submission_window_seconds)
     five_minutes_ago = now - timedelta(seconds=settings.flood_window_seconds)
@@ -28,27 +41,66 @@ def analyse_submission(db: Session, full_name: str, email: str, ip_address: str,
     exact_email = db.query(Application.id).filter(func.lower(Application.email) == email.lower()).first() is not None
     recent_names = db.query(Application.full_name).order_by(Application.submitted_at.desc()).limit(NAME_COMPARE_ROWS).all()
     best_name_similarity = max((similarity(full_name, row[0]) for row in recent_names), default=0.0)
+
+    # --- Data-shuffling detection: phone, DOB and statement ---
+    # Attackers change name and email but reuse the same phone, DOB or personal
+    # statement.  Each reuse is an independent data-shuffling signal.
+    shuffling_signals: list[str] = []
+    clean_phone = phone.strip().replace(" ", "").replace("-", "").replace("(", "").replace(")", "")
+    if clean_phone and len(clean_phone) >= 7:
+        phone_match = db.query(Application.id).filter(
+            func.replace(func.replace(func.replace(
+                Application.phone, " ", ""), "-", ""), "(", "") == clean_phone
+        ).first()
+        if phone_match:
+            shuffling_signals.append("Phone number matches an existing application")
+    if date_of_birth:
+        dob_match = db.query(Application.id).filter(
+            Application.payload.contains(f'"date_of_birth": "{date_of_birth}"')
+        ).first()
+        if dob_match:
+            shuffling_signals.append("Date of birth matches an existing application")
+    if statement and len(statement) >= 20:
+        recent_payloads = db.query(Application.payload).order_by(
+            Application.submitted_at.desc()
+        ).limit(NAME_COMPARE_ROWS).all()
+        for (payload_str,) in recent_payloads:
+            try:
+                existing_stmt = _json.loads(payload_str).get("statement", "")
+            except (ValueError, AttributeError):
+                continue
+            if existing_stmt and similarity(statement, existing_stmt) >= STATEMENT_SIMILARITY_THRESHOLD:
+                shuffling_signals.append(
+                    f"Personal statement is {similarity(statement, existing_stmt):.0%} similar to an existing application"
+                )
+                break
+
     # A look-alike name on its own is not enough (Priya Patil / Priya Patel are two people).
     # It only counts as a duplicate when a second signal agrees: the same IP already
     # submitted in the last minute, or the system is under flood.
     flooding = all_recent + 1 > settings.flood_batch_limit
     similar_name = best_name_similarity >= NAME_SIMILARITY_THRESHOLD
     similar_name_counts = similar_name and (ip_count >= 1 or flooding)
-    duplicate_signal = 1.0 if exact_email or similar_name_counts else 0.0
+    # Data-shuffling: any matching phone/DOB/statement is a strong duplicate signal
+    has_shuffling = len(shuffling_signals) > 0
+    duplicate_signal = 1.0 if exact_email or similar_name_counts or has_shuffling else 0.0
     ip_signal = min(ip_count / settings.rapid_submission_limit, 1.0)
     velocity_signal = 1.0 if all_recent + 1 > settings.flood_batch_limit else min((all_recent + 1) / settings.flood_batch_limit, 1.0)
 
     # REQ-4: IP 40%, duplicate name/email 30%, velocity 30%.
     score = round(min(100.0, (ip_signal * 40 + duplicate_signal * 30 + velocity_signal * 30)), 2)
-    # Hard rule: the weighted sum alone can never pass 70 without a flood, which would
-    # make "block" unreachable. Two independent attack signals together (IP over its
-    # limit AND a duplicate) are decisive, so the score is raised to the maximum.
+    # Hard rule: two or more shuffling signals (e.g. same phone AND same DOB) is decisive
+    if len(shuffling_signals) >= 2:
+        score = HARD_RULE_SCORE
+    # Also hard-rule when IP over limit AND any duplicate
     hard_rule_hit = ip_count >= settings.rapid_submission_limit and duplicate_signal == 1.0
     if hard_rule_hit:
         score = HARD_RULE_SCORE
     reasons: list[str] = []
-    if hard_rule_hit:
-        reasons.append("Hard rule: IP over its rate limit AND duplicate name/email -> block")
+    if len(shuffling_signals) >= 2:
+        reasons.append("Hard rule: multiple data-shuffling signals (reused phone/DOB/statement) -> block")
+    elif hard_rule_hit:
+        reasons.append("Hard rule: IP over its rate limit AND duplicate identity -> block")
     if ip_count >= settings.rapid_submission_limit:
         reasons.append(f"IP submitted {ip_count} times in the last minute (limit {settings.rapid_submission_limit})")
     if exact_email:
@@ -57,6 +109,7 @@ def analyse_submission(db: Session, full_name: str, email: str, ip_address: str,
         reasons.append(f"Name is {best_name_similarity:.0%} similar to an existing application and the same IP/flood signal agrees")
     elif similar_name:
         reasons.append(f"Name is {best_name_similarity:.0%} similar to an existing application (not counted alone)")
+    reasons.extend(shuffling_signals)
     if flooding:
         reasons.append(f"Flood threshold exceeded: {all_recent + 1} submissions in five minutes")
     if not reasons:

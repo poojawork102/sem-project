@@ -43,7 +43,13 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     # Limitation: it does not protect multiple uvicorn workers/containers; for that,
     # use a DB-level lock (e.g. Postgres advisory lock) or a shared counter such as Redis.
     with _submission_lock:
-        score, reasons = analyse_submission(db, data.full_name, data.email, data.ip_address, at)
+        score, reasons = analyse_submission(
+            db, data.full_name, data.email, data.ip_address,
+            phone=str(data.payload.get("phone", "")),
+            date_of_birth=str(data.payload.get("date_of_birth", "")),
+            statement=str(data.payload.get("statement", "")),
+            at=at,
+        )
         action = choose_action(score)
         application = Application(full_name=data.full_name, email=str(data.email), ip_address=data.ip_address, status=action, reference_code=reference_code, phone=str(data.payload.get("phone", "")), program=program, payload=json.dumps(data.payload), submitted_at=now, idempotency_key=idempotency_key)
         db.add(application)
