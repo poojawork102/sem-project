@@ -10,14 +10,14 @@ from sqlalchemy.orm import Session
 from .config import settings, validate_secrets
 from .ratelimit import RateLimiter
 from .database import ensure_schema, get_db
-from .submission import CAPTCHA_NOTICE, process_submission
+from .submission import _captcha_notice, process_submission
 from .models import Action, ActivityLog, Application
 from .reports import daily_csv, summary, weekly_trend_png
 from .scheduler import scheduler, start_scheduler
 from .ml_agent import status as ai_status, train as train_ai
 from .xgboost_agent import status as xgb_status, train as xgb_train
 from .chatbot import chat_with_gemini
-from .schemas import ApplicationStatusIn, ChatMessageIn, DecisionOut, LoginIn, OverrideIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
+from .schemas import ApplicationStatusIn, CaptchaVerifyIn, ChatMessageIn, DecisionOut, LoginIn, OverrideIn, PortalApplicationIn, PortalDecisionOut, SubmissionIn
 from .security import create_access_token, require_admin, require_submissions_api_key
 
 app = FastAPI(title="AdmitShield Agent API", version="1.0.0")
@@ -34,11 +34,12 @@ status_limiter = RateLimiter(max_events=10, window_seconds=60)
 # 'unsafe-inline' is allowed for styles only (the admin charts set a CSS variable inline).
 CSP = "; ".join([
     "default-src 'self'",
-    "script-src 'self'",
+    "script-src 'self' https://challenges.cloudflare.com",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src https://fonts.gstatic.com",
     "img-src 'self' data:",
     "connect-src 'self'",
+    "frame-src https://challenges.cloudflare.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -136,11 +137,12 @@ def submit_portal_application(data: PortalApplicationIn, request: Request, db: S
             .first()
         )
         if existing:
+            is_captcha = existing.status == Action.CAPTCHA.value
             return PortalDecisionOut(
                 action=existing.status,
                 created_at=existing.submitted_at,
-                captcha_simulated=existing.status == Action.CAPTCHA.value,
-                notice=CAPTCHA_NOTICE if existing.status == Action.CAPTCHA.value else None,
+                captcha_simulated=is_captcha and not (settings.turnstile_site_key and settings.turnstile_secret_key),
+                notice=_captcha_notice() if is_captcha else None,
                 reference_code=existing.reference_code or "",
             )
     payload = data.model_dump(exclude={"full_name", "email", "idempotency_key"})
@@ -148,6 +150,53 @@ def submit_portal_application(data: PortalApplicationIn, request: Request, db: S
     # The applicant only learns the outcome. The score and reasons stay admin-only,
     # otherwise an attacker could read the thresholds back and tune around them.
     return PortalDecisionOut(action=decision.action, created_at=decision.created_at, captcha_simulated=decision.captcha_simulated, notice=decision.notice, reference_code=application.reference_code or "")
+
+
+@app.get("/v1/portal/captcha-config")
+def captcha_config():
+    """Return the public Turnstile site key so the portal JS can render the widget.
+    Returns enabled=false when Turnstile is not configured (dev/test)."""
+    if settings.turnstile_site_key and settings.turnstile_secret_key:
+        return {"enabled": True, "site_key": settings.turnstile_site_key}
+    return {"enabled": False}
+
+
+@app.post("/v1/portal/verify-captcha")
+def verify_captcha(data: CaptchaVerifyIn, request: Request, db: Session = Depends(get_db)):
+    """After the portal shows a Turnstile widget for a captcha-scored submission,
+    the browser sends the Turnstile response token here. We verify it with
+    Cloudflare's siteverify API and, if valid, upgrade the application to 'allow'."""
+    from .captcha import verify_turnstile_token
+
+    application = (
+        db.query(Application)
+        .filter(
+            Application.reference_code == data.reference_code.strip().upper(),
+            func.lower(Application.email) == str(data.email).lower(),
+            Application.status == Action.CAPTCHA.value,
+        )
+        .first()
+    )
+    if not application:
+        raise HTTPException(status_code=404, detail="No pending captcha application matches that reference and email.")
+
+    success, error = verify_turnstile_token(data.turnstile_token, remote_ip=client_ip(request))
+    if not success:
+        raise HTTPException(status_code=400, detail=error)
+
+    # Passed! Upgrade from captcha -> allow.
+    application.status = Action.ALLOW.value
+    # Also update the activity log's final_action so the admin dashboard reflects it.
+    log = (
+        db.query(ActivityLog)
+        .filter(ActivityLog.application_id == application.id)
+        .order_by(ActivityLog.created_at.desc())
+        .first()
+    )
+    if log:
+        log.final_action = Action.ALLOW.value
+    db.commit()
+    return {"status": "verified", "action": "allow", "reference_code": application.reference_code}
 
 
 @app.post("/v1/portal/application-status")

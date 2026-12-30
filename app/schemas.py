@@ -54,6 +54,13 @@ class PortalDecisionOut(BaseModel):
     notice: str | None = None
 
 
+class CaptchaVerifyIn(BaseModel):
+    """Sent after the applicant passes the Turnstile widget."""
+    reference_code: str = Field(min_length=6, max_length=30)
+    email: EmailStr
+    turnstile_token: str = Field(min_length=10, max_length=4096)
+
+
 class OverrideIn(BaseModel):
     action: Literal["allow", "captcha", "block"]
     note: str = Field(min_length=3, max_length=1000)

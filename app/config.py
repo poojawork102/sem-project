@@ -18,6 +18,10 @@ class Settings(BaseSettings):
     captcha_threshold: int = 40
     # Google Gemini API key for the admin AI chatbot.
     gemini_api_key: str = ""
+    # Cloudflare Turnstile CAPTCHA keys (free tier).
+    # When both are set, captcha-scored submissions require a Turnstile challenge.
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
     # Shared secret partner backends must send as X-API-Key to /v1/submissions.
     # Empty means the endpoint is disabled (fails closed, never open).
     submissions_api_key: str = ""

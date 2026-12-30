@@ -174,6 +174,13 @@ const Api = {
     });
   },
 
+  async verifyCaptcha(reference_code, email, turnstile_token) {
+    return await this.request('/v1/portal/verify-captcha', {
+      method: 'POST',
+      body: JSON.stringify({ reference_code, email, turnstile_token })
+    });
+  },
+
   // Admin Endpoints
   async getActivity(limit = 100) {
     return await this.request(`/v1/admin/activity?limit=${limit}`, { method: 'GET' }, true);

@@ -1077,6 +1077,38 @@
     </div>
   </footer>
 
+  <!-- Cloudflare Turnstile CAPTCHA (loaded only when configured) -->
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" defer></script>
+
+  <!-- CAPTCHA Verification Modal -->
+  <div class="modal-backdrop" id="captchaModal">
+    <div class="modal-content maxw-620">
+      <div class="receipt-card">
+        <div class="receipt-header">
+          <div>
+            <div class="fs-0_75 tt-uppercase ls-em-0_08 fw-700 text-brand-blue mb-4">Security Verification</div>
+            <h3 class="fs-1_4 text-navy-900">Complete CAPTCHA to Confirm Submission</h3>
+          </div>
+          <div class="badge badge-warning">
+            <span class="badge-dot"></span> Verification Required
+          </div>
+        </div>
+        <p class="fs-0_875 text-muted mb-16">
+          Our security system requires additional verification for your submission.
+          Please complete the challenge below to confirm you are a real applicant.
+        </p>
+        <div id="turnstileContainer" class="flex justify-center mb-24"></div>
+        <div id="captchaError" class="bg-brand-blue-tint-bg bd-1-solid-brand-blue-tint-border radius-md p-14 fs-0_825 text-brand-blue-tint-text mb-16 hidden">
+          Verification failed. Please try again.
+        </div>
+        <div class="flex items-center justify-between bt-1-solid-border-light pt-20">
+          <button class="btn btn-secondary" id="closeCaptchaBtn">Cancel</button>
+          <div class="fs-0_75 text-muted">Protected by Cloudflare Turnstile</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Core Scripts -->
   <script src="/static/js/api.js"></script>
   <script src="/static/js/portal.js"></script>

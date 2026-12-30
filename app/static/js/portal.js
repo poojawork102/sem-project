@@ -325,25 +325,27 @@ document.addEventListener('DOMContentLoaded', () => {
         // Clear local draft
         localStorage.removeItem(DRAFT_KEY);
 
-        // Show Submission Confirmation Modal
-        showSubmissionReceipt(result, payload);
-
         // Store reference in local storage for quick status checks
         localStorage.setItem('northstar_last_ref', result.reference_code);
         localStorage.setItem('northstar_last_email', payload.email);
 
-        // Also update the Student Dashboard with these details
-        updateStudentDashboard({
-          reference_code: result.reference_code,
-          program: payload.program,
-          full_name: payload.full_name,
-          email: payload.email,
-          status: result.action === 'allow' ? 'Application received' : (result.action === 'captcha' ? 'Verification required' : 'Held for review'),
-          raw_status: result.action,
-          submitted_at: result.created_at || new Date().toISOString()
-        });
-
-        Toast.show('Application Submitted!', `Your reference code is ${result.reference_code}`, 'success');
+        // If the action is captcha AND Turnstile is configured, show the challenge.
+        if (result.action === 'captcha' && !result.captcha_simulated) {
+          showCaptchaChallenge(result, payload);
+        } else {
+          // Show receipt directly for allow, block, or simulated captcha.
+          showSubmissionReceipt(result, payload);
+          updateStudentDashboard({
+            reference_code: result.reference_code,
+            program: payload.program,
+            full_name: payload.full_name,
+            email: payload.email,
+            status: result.action === 'allow' ? 'Application received' : (result.action === 'captcha' ? 'Verification required' : 'Held for review'),
+            raw_status: result.action,
+            submitted_at: result.created_at || new Date().toISOString()
+          });
+          Toast.show('Application Submitted!', `Your reference code is ${result.reference_code}`, 'success');
+        }
 
       } catch (err) {
         Toast.show('Submission Error', err.message || 'We could not submit your application. Please check the fields.', 'error');
@@ -388,6 +390,92 @@ document.addEventListener('DOMContentLoaded', () => {
 
     modal.classList.add('active');
   }
+
+  // --- Turnstile CAPTCHA challenge flow ---
+  let _turnstileSiteKey = null;
+  let _turnstileWidgetId = null;
+
+  // Fetch the public site key once on page load.
+  (async function loadCaptchaConfig() {
+    try {
+      const cfg = await Api.request('/v1/portal/captcha-config');
+      if (cfg.enabled) _turnstileSiteKey = cfg.site_key;
+    } catch (_) { /* Turnstile not configured — captcha stays simulated */ }
+  })();
+
+  function showCaptchaChallenge(result, payload) {
+    const modal = document.getElementById('captchaModal');
+    const container = document.getElementById('turnstileContainer');
+    const errorEl = document.getElementById('captchaError');
+    if (!modal || !container || !_turnstileSiteKey) {
+      // Fallback: Turnstile script not loaded or no site key — show receipt directly.
+      showSubmissionReceipt(result, payload);
+      return;
+    }
+    errorEl.classList.add('hidden');
+    container.innerHTML = '';
+
+    // Remove any previous widget.
+    if (_turnstileWidgetId !== null && window.turnstile) {
+      try { window.turnstile.remove(_turnstileWidgetId); } catch (_) {}
+      _turnstileWidgetId = null;
+    }
+
+    modal.classList.add('active');
+
+    // Render the Turnstile widget inside the modal.
+    // We wait a tick so the modal is visible (Turnstile needs a visible container).
+    requestAnimationFrame(() => {
+      if (!window.turnstile) {
+        // Turnstile script not loaded yet — fall back.
+        modal.classList.remove('active');
+        showSubmissionReceipt(result, payload);
+        return;
+      }
+      _turnstileWidgetId = window.turnstile.render(container, {
+        sitekey: _turnstileSiteKey,
+        callback: async (token) => {
+          // Token received — verify server-side.
+          try {
+            await Api.verifyCaptcha(result.reference_code, payload.email, token);
+            modal.classList.remove('active');
+            // Update result to show as allowed after captcha pass.
+            result.action = 'allow';
+            showSubmissionReceipt(result, payload);
+            updateStudentDashboard({
+              reference_code: result.reference_code,
+              program: payload.program,
+              full_name: payload.full_name,
+              email: payload.email,
+              status: 'Application received',
+              raw_status: 'allow',
+              submitted_at: result.created_at || new Date().toISOString()
+            });
+            Toast.show('Verification Passed!', 'Your application has been verified and submitted.', 'success');
+          } catch (err) {
+            errorEl.textContent = err.message || 'Verification failed. Please try again.';
+            errorEl.classList.remove('hidden');
+            if (window.turnstile) window.turnstile.reset(_turnstileWidgetId);
+          }
+        },
+        'error-callback': () => {
+          errorEl.textContent = 'CAPTCHA challenge failed to load. Please try again.';
+          errorEl.classList.remove('hidden');
+        }
+      });
+    });
+  }
+
+  // Close CAPTCHA modal
+  document.getElementById('closeCaptchaBtn')?.addEventListener('click', () => {
+    const modal = document.getElementById('captchaModal');
+    if (modal) modal.classList.remove('active');
+    if (_turnstileWidgetId !== null && window.turnstile) {
+      try { window.turnstile.remove(_turnstileWidgetId); } catch (_) {}
+      _turnstileWidgetId = null;
+    }
+    Toast.show('Verification Cancelled', 'Your application is saved but requires CAPTCHA verification. You can check your status later.', 'warning');
+  });
 
   // Close receipt modal
   document.getElementById('closeReceiptBtn')?.addEventListener('click', () => {

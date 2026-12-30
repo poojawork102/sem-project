@@ -12,7 +12,14 @@ from .schemas import MAX_PAYLOAD_BYTES, DecisionOut, SubmissionIn
 from .xgboost_agent import predict as xgb_predict
 
 _submission_lock = threading.Lock()
-CAPTCHA_NOTICE = "Simulated: no CAPTCHA challenge is enforced yet; this decision is recorded for admin review only."
+def _captcha_notice() -> str:
+    """Return the right notice depending on whether Turnstile is configured."""
+    from .config import settings
+    if settings.turnstile_site_key and settings.turnstile_secret_key:
+        return "A CAPTCHA challenge is required to confirm your submission."
+    return "Simulated: no CAPTCHA challenge is enforced yet; this decision is recorded for admin review only."
+
+CAPTCHA_NOTICE = "placeholder"  # Legacy reference — callers should use _captcha_notice()
 
 
 def process_submission(data: SubmissionIn, db: Session, at: datetime | None = None, idempotency_key: str | None = None) -> tuple[DecisionOut, Application]:
@@ -48,5 +55,9 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     # No CAPTCHA widget is wired in yet, so "captcha" is a recorded decision only.
     # Say so explicitly instead of implying the applicant was actually challenged.
     is_captcha = action == Action.CAPTCHA.value
-    decision = DecisionOut(activity_id=log.id, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, action=action, reasons=reasons, created_at=log.created_at, captcha_simulated=is_captcha, notice=CAPTCHA_NOTICE if is_captcha else None)
+    notice = _captcha_notice() if is_captcha else None
+    # captcha_simulated is True only when Turnstile is NOT configured.
+    from .config import settings as _cfg
+    simulated = is_captcha and not (_cfg.turnstile_site_key and _cfg.turnstile_secret_key)
+    decision = DecisionOut(activity_id=log.id, risk_score=score, ai_anomaly_score=ai_score, ai_status=agent_status, action=action, reasons=reasons, created_at=log.created_at, captcha_simulated=simulated, notice=notice)
     return decision, application
