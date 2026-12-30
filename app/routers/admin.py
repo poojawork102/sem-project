@@ -1,6 +1,9 @@
 """Admin dashboard endpoints — applications list, overrides, ML training, reports, chat."""
 import json
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
+
+logger = logging.getLogger("admitshield.admin")
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session, aliased
 from ..config import settings
@@ -88,11 +91,13 @@ def override(activity_id: int, data: OverrideIn, admin: str = Depends(require_ad
     record = db.get(ActivityLog, activity_id)
     if not record:
         raise HTTPException(status_code=404, detail="Activity record not found")
+    old_action = record.final_action
     record.final_action, record.admin_override_by, record.admin_note = data.action, admin, data.note
     application = db.get(Application, record.application_id) if record.application_id else None
     if application:
         application.status = data.action
     db.commit()
+    logger.info("override activity_id=%d old=%s new=%s by=%s", activity_id, old_action, data.action, admin)
     return {"id": record.id, "final_action": record.final_action, "overridden_by": admin}
 
 
@@ -148,4 +153,5 @@ def cleanup_confirmed_spam(_admin: str = Depends(require_admin), db: Session = D
     for item in candidates:
         db.delete(item)
     db.commit()
+    logger.info("cleanup deleted=%d confirmed_spam applications", count)
     return {"deleted_confirmed_spam_records": count, "message": "Audit entries were retained."}

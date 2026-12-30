@@ -1,5 +1,6 @@
 """Single submission pipeline: rules score + ML scores -> allow / captcha / block, then persist."""
 import json
+import logging
 import secrets
 import threading
 from datetime import datetime, timezone
@@ -10,6 +11,8 @@ from .ml_agent import assess as assess_ai
 from .models import Action, ActivityLog, Application
 from .schemas import AgentStep, MAX_PAYLOAD_BYTES, DecisionOut, SubmissionIn
 from .xgboost_agent import predict as xgb_predict
+
+logger = logging.getLogger("admitshield.submission")
 
 _submission_lock = threading.Lock()
 def _captcha_notice() -> str:
@@ -58,6 +61,12 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
         db.add(log)
         db.commit()
     db.refresh(log)
+    logger.info(
+        "submission_decided ref=%s action=%s score=%s ip=%s ai=%s xgb=%s",
+        reference_code, action, score, data.ip_address,
+        f"{ai_score:.1f}" if ai_score is not None else "n/a",
+        xgb_pred or "n/a",
+    )
     # No CAPTCHA widget is wired in yet, so "captcha" is a recorded decision only.
     # Say so explicitly instead of implying the applicant was actually challenged.
     is_captcha = action == Action.CAPTCHA.value
