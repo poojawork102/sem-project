@@ -143,6 +143,9 @@ def test_concurrent_submissions_respect_ip_limit(client, session_factory):
 
 def test_captcha_decision_is_flagged_as_simulated(client, monkeypatch):
     monkeypatch.setattr(submission, "choose_action", lambda score: "captcha")
+    # Clear Turnstile keys so captcha falls back to simulated mode
+    monkeypatch.setattr(settings, "turnstile_site_key", "")
+    monkeypatch.setattr(settings, "turnstile_secret_key", "")
     body = client.post("/v1/portal/applications", json=portal_body()).json()
     assert body["action"] == "captcha"
     assert body["captcha_simulated"] is True

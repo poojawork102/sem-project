@@ -1,6 +1,9 @@
 /* ==========================================================================
-   Northstar University - Student Admission Portal Stylesheet
+   AdmitShield - Student Admission Portal Stylesheet
    ========================================================================== */
+
+/* Prevent horizontal overflow */
+html, body { overflow-x: hidden; }
 
 /* Header & Top Navigation */
 .portal-header {
@@ -695,13 +698,15 @@
   .footer-grid { grid-template-columns: 1fr 1fr; }
 }
 
+@media (max-width: 860px) {
+  .nav-links { display: none; }
+  .mobile-toggle { display: block; }
+}
 @media (max-width: 600px) {
   .metrics-grid { grid-template-columns: 1fr; }
   .roadmap-steps { grid-template-columns: 1fr; }
   .wizard-body { padding: 20px; }
   .wizard-header { padding: 24px 20px; }
   .wizard-footer { padding: 16px 20px; }
-  .nav-links { display: none; }
-  .mobile-toggle { display: block; }
   .footer-grid { grid-template-columns: 1fr; }
 }

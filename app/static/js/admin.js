@@ -1,5 +1,5 @@
 /**
- * Northstar University - Admin Admissions SaaS Console
+ * AdmitShield - Admin Admissions Console
  * Complete Interactive Controller for Data, Visualizations & AdmitShield Security Gate
  */
  

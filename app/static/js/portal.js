@@ -1,5 +1,5 @@
 /**
- * Northstar University - Student Admission Portal Client Script
+ * AdmitShield - Student Admission Portal Client Script
  */
 
 document.addEventListener('DOMContentLoaded', () => {

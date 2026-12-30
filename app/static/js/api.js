@@ -1,5 +1,5 @@
 /**
- * Northstar University Admissions Platform - Core API & UI Helper Module
+ * AdmitShield Admissions Platform - Core API & UI Helper Module
  */
 
 // Escape a value before inserting it into an HTML template string.

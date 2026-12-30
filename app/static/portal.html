@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Northstar University | Undergraduate & Graduate Admissions 2026</title>
-  <meta name="description" content="Apply to Northstar University undergraduate and graduate degree programs. Real-time application tracking, document verification, and academic guidance.">
+  <title>AdmitShield | Secure College Admissions Portal</title>
+  <meta name="description" content="Apply through AdmitShield — a secure admissions portal with real-time application tracking and automated security screening.">
   
   <!-- Shared Design System & Portal Stylesheets -->
   <link rel="stylesheet" href="/static/css/design-system.css">
@@ -28,8 +28,8 @@
           </svg>
         </div>
         <div>
-          <span>Northstar</span> University
-          <span class="fs-0_65 d-block fw-500 text-muted ls-em-0_08 tt-uppercase">Admissions Portal 2026</span>
+          <span>Admit</span>Shield
+          <span class="fs-0_65 d-block fw-500 text-muted ls-em-0_08 tt-uppercase">Admissions Security</span>
         </div>
       </a>
 
@@ -73,13 +73,13 @@
         <div class="hero-glow"></div>
         <div class="container hero-content">
           <div class="hero-badge">
-            <span class="badge-dot"></span> Fall 2026 Admissions Open
+            <span class="badge-dot"></span> Admissions Open
           </div>
           <h1 class="hero-title">
             Where Ambition Meets <span>Academic Excellence</span>
           </h1>
           <p class="hero-desc">
-            Northstar University prepares future innovators, data scientists, and global leaders through accredited programs, world-class faculty, and industry-partnered research labs.
+            Submit your application through our secure admissions portal with real-time tracking, automated security screening, and transparent status updates.
           </p>
 
           <div class="hero-buttons">
@@ -102,43 +102,21 @@
               </svg>
             </div>
             <div class="deadline-pill-text">
-              <strong>Fall 2026 Regular Decision Deadline: October 15, 2026</strong>
-              <span>Priority Merit Scholarship Consideration closes September 30. Early applications receive expedited review.</span>
+              <strong>Applications are reviewed on a rolling basis</strong>
+              <span>Early applications receive expedited review. Submit all required documents for priority consideration.</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Institutional Metrics Strip -->
-      <section class="metrics-strip">
-        <div class="container">
-          <div class="metrics-grid">
-            <div class="metric-item">
-              <div class="metric-number">[PLACEHOLDER]</div>
-              <div class="metric-label">Graduate Career Placement</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-number">[PLACEHOLDER]</div>
-              <div class="metric-label">Accredited Degree Programs</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-number">[PLACEHOLDER]</div>
-              <div class="metric-label">Annual Research Grants</div>
-            </div>
-            <div class="metric-item">
-              <div class="metric-number">[PLACEHOLDER]</div>
-              <div class="metric-label">Global Alumni in 70 Countries</div>
-            </div>
-          </div>
-        </div>
-      </section>
+      <!-- Metrics strip removed: no real data to show -->
 
       <!-- Programs Catalog Section -->
       <section class="p-70-0">
         <div class="container">
           <div class="section-header">
             <div class="section-tag">Academic Offerings</div>
-            <h2 class="section-title">Degree Programs for 2026–2027</h2>
+            <h2 class="section-title">Degree Programs</h2>
             <p class="section-desc">
               Choose from our top-ranked degree pathways designed to build cutting-edge technical expertise and leadership skills.
             </p>
@@ -221,7 +199,7 @@
         <div class="roadmap-strip">
           <div class="section-header mb-20">
             <div class="section-tag text-link-on-dark">Admissions Process</div>
-            <h2 class="section-title">Your Path to Northstar University</h2>
+            <h2 class="section-title">Application Roadmap</h2>
             <p class="section-desc">A transparent, structured 6-step journey from submission to official enrollment.</p>
           </div>
 
@@ -339,87 +317,60 @@
 
         <!-- Dashboard Cards Grid -->
         <div class="grid grid-cols-3 gap-px-24 mb-30">
-          <!-- Card 1: Application Status -->
+          <!-- Card 1: Application Status (populated by JS) -->
           <div class="card card-hover">
             <div class="card-header">
               <span class="card-title fs-1">Current Application</span>
-              <span class="badge badge-success" id="dashAppStatus">Application received</span>
+              <span class="badge badge-success" id="dashAppStatus">—</span>
             </div>
             <div class="mb-16">
-              <strong class="fs-1_25 text-navy-900 d-block" id="dashAppProgram">BTech Computer Science</strong>
-              <span class="fs-0_825 text-muted">Reference: <code id="dashAppRef" class="text-brand-blue fw-700">CAP-20260916-2E1D88</code></span>
+              <strong class="fs-1_25 text-navy-900 d-block" id="dashAppProgram">—</strong>
+              <span class="fs-0_825 text-muted">Reference: <code id="dashAppRef" class="text-brand-blue fw-700">—</code></span>
             </div>
             <div class="fs-0_825 text-secondary bt-1-solid-border-light pt-12">
-              Submitted on: <strong id="dashAppDate">September 16, 2026</strong>
+              Submitted on: <strong id="dashAppDate">—</strong>
             </div>
           </div>
 
-          <!-- Card 2: Document Checklist -->
+          <!-- Card 2: Document Status -->
           <div class="card card-hover">
             <div class="card-header">
-              <span class="card-title fs-1">Document Vault Status</span>
-              <span class="badge badge-info">3 of 3 Verified</span>
+              <span class="card-title fs-1">Documents</span>
+              <span class="badge badge-info">Info</span>
             </div>
-            <div class="d-flex flexdir-column gap-px-8 fs-0_825">
-              <div class="flex items-center justify-between">
-                <span>Senior Secondary Transcript</span>
-                <span class="text-success fw-600">✓ Verified</span>
-              </div>
-              <div class="flex items-center justify-between">
-                <span>Government ID / Passport</span>
-                <span class="text-success fw-600">✓ Verified</span>
-              </div>
-              <div class="flex items-center justify-between">
-                <span>Statement of Purpose</span>
-                <span class="text-success fw-600">✓ Verified</span>
-              </div>
-            </div>
-            <div class="mt-16 bt-1-solid-border-light pt-12">
-              <a href="#" data-tab-target="tab-vault" class="fs-0_825 fw-600">Open Document Vault →</a>
+            <div class="fs-0_875 text-secondary">
+              <p>Document upload and verification is not available in this version. Your application is reviewed based on the information submitted in the form.</p>
             </div>
           </div>
 
-          <!-- Card 3: Important Deadlines -->
+          <!-- Card 3: What Happens Next -->
           <div class="card card-hover">
             <div class="card-header">
-              <span class="card-title fs-1">Next Milestones</span>
-              <span class="badge badge-warning">Action Timeline</span>
+              <span class="card-title fs-1">What Happens Next</span>
+              <span class="badge badge-warning">Process</span>
             </div>
             <div class="d-flex flexdir-column gap-px-10 fs-0_825">
               <div>
-                <strong class="text-navy-900 d-block">Department Review Window</strong>
-                <span class="text-muted">September 25 – October 5, 2026</span>
+                <strong class="text-navy-900 d-block">Security Screening</strong>
+                <span class="text-muted">Automated check on submission</span>
               </div>
               <div>
-                <strong class="text-navy-900 d-block">Final Decision Release</strong>
-                <span class="text-muted">October 20, 2026 via Student Email</span>
+                <strong class="text-navy-900 d-block">Admin Review</strong>
+                <span class="text-muted">An administrator will review flagged applications</span>
               </div>
             </div>
             <div class="mt-16 bt-1-solid-border-light pt-12">
-              <a href="#" data-tab-target="tab-faq" class="fs-0_825 fw-600">View Academic Calendar →</a>
+              <a href="#" data-tab-target="tab-faq" class="fs-0_825 fw-600">Read FAQ →</a>
             </div>
           </div>
         </div>
 
-        <!-- Recent Committee Announcements -->
+        <!-- Info card -->
         <div class="card">
-          <h3 class="fs-1_15 text-navy-900 mb-16">Admissions Board Communications</h3>
-          <div class="bg-info-bg bd-1-solid-info-border radius-md p-18 mb-14">
-            <div class="flex items-center justify-between mb-6">
-              <strong class="text-info-text fs-0_9">Automated Security Gate Passed</strong>
-              <span class="fs-0_775 text-muted">September 16, 2026</span>
-            </div>
+          <h3 class="fs-1_15 text-navy-900 mb-16">How It Works</h3>
+          <div class="bg-info-bg bd-1-solid-info-border radius-md p-18">
             <p class="fs-0_85 text-secondary">
-              Your application credentials have successfully cleared the automatic security check with zero velocity flags and valid email signature. Your file has been queued for faculty review.
-            </p>
-          </div>
-          <div class="bg-card-subtle radius-md p-18">
-            <div class="flex items-center justify-between mb-6">
-              <strong class="text-navy-900 fs-0_9">Campus Virtual Open House</strong>
-              <span class="fs-0_775 text-muted">September 28, 2026 at 5:00 PM EST</span>
-            </div>
-            <p class="fs-0_85 text-secondary">
-              All prospective applicants are invited to meet program chairs, explore virtual lab simulations, and ask live questions to the admissions committee.
+              After submitting your application, AdmitShield's security engine automatically screens for duplicate submissions, velocity anomalies, and suspicious patterns. Applications that pass screening are queued for administrator review. You can track your application status using your reference code on the Status tab.
             </p>
           </div>
         </div>
@@ -438,8 +389,8 @@
           <div class="wizard-header">
             <div class="flex items-center justify-between wrap-wrap gap-px-12">
               <div>
-                <h2 class="wizard-header-title">Northstar Undergraduate & Graduate Application</h2>
-                <p class="wizard-header-subtitle">Academic Session 2026–2027 · Submit your credentials in 6 guided steps.</p>
+                <h2 class="wizard-header-title">Undergraduate & Graduate Application</h2>
+                <p class="wizard-header-subtitle">Submit your credentials in 6 guided steps.</p>
               </div>
               <div class="flex items-center gap-3">
                 <span id="stepCountIndicator" class="fs-0_85 text-link-on-dark-hover fw-600">Step 1 of 6 (0%)</span>
@@ -559,10 +510,10 @@
                   <div class="form-group">
                     <label class="form-label">Year of Completion *</label>
                     <select name="passing_year" class="form-control" required>
-                      <option value="2026">2026 (Graduating this academic year)</option>
+                      <option value="2027">2027 (Graduating this academic year)</option>
+                      <option value="2026">2026</option>
                       <option value="2025">2025</option>
                       <option value="2024">2024</option>
-                      <option value="2023">2023</option>
                     </select>
                   </div>
 
@@ -587,7 +538,7 @@
               <!-- STEP 3: Program Selection -->
               <div class="wizard-step" id="step-3">
                 <h3 class="fs-1_35 text-navy-900 mb-6">Step 3: Program & Specialization</h3>
-                <p class="text-muted fs-0_875 mb-24">Select your intended degree pathway and admission term for the 2026 academic cycle.</p>
+                <p class="text-muted fs-0_875 mb-24">Select your intended degree pathway and admission term.</p>
 
                 <div class="grid grid-cols-2 gap-px-20">
                   <div class="form-group col-span-full">
@@ -604,8 +555,8 @@
                   <div class="form-group">
                     <label class="form-label">Intake Term *</label>
                     <select name="intake_term" class="form-control" required>
-                      <option value="Fall 2026">Fall 2026 (Begins September 2026)</option>
-                      <option value="Spring 2027">Spring 2027 (Begins January 2027)</option>
+                      <option value="Fall 2027">Fall 2027 (Begins September 2027)</option>
+                      <option value="Spring 2028">Spring 2028 (Begins January 2028)</option>
                     </select>
                   </div>
 
@@ -621,7 +572,7 @@
                     <label class="d-flex items-start gap-px-10 cursor-pointer">
                       <input type="checkbox" name="scholarship_interest" value="yes" checked class="w-18px h-18px mt-2">
                       <span class="fs-0_9 text-navy-900">
-                        <strong>Consider my application for Northstar Academic Merit Scholarships</strong>
+                        <strong>Consider my application for Academic Merit Scholarships</strong>
                         <span class="d-block fs-0_8 text-muted">Eligible candidates receive up to 75% tuition fellowship based on academic excellence.</span>
                       </span>
                     </label>
@@ -679,7 +630,7 @@
 
                 <div class="form-group">
                   <div class="flex items-center justify-between">
-                    <label class="form-label">Why would you like to join Northstar University? *</label>
+                    <label class="form-label">Why are you applying for this program? *</label>
                     <span id="statementCharCount" class="fs-0_8 text-muted">0 / 2000 characters</span>
                   </div>
                   <textarea id="statementTextarea" name="statement" class="form-control" minlength="20" maxlength="2000" rows="5" placeholder="Share your academic goals, areas of intellectual curiosity, campus projects you wish to lead, and what draws you to our university community." required></textarea>
@@ -916,7 +867,7 @@
           <div class="card">
             <h4 class="fs-1_05 text-navy-900 mb-8">What happens after I submit my application?</h4>
             <p class="fs-0_875 text-secondary lh-1_6">
-              Immediately upon submission, your application is processed through Northstar's automatic security check to assign a unique reference code and clear duplicate/velocity screening. Next, admissions officers audit your academic transcripts, followed by faculty committee review.
+              Upon submission, your application is processed through AdmitShield's automatic security check to assign a unique reference code and screen for duplicates and velocity anomalies. Applications that clear screening are queued for administrator review.
             </p>
           </div>
 
@@ -966,7 +917,7 @@
         <div class="receipt-header">
           <div>
             <div class="fs-0_75 tt-uppercase ls-em-0_08 fw-700 text-brand-blue mb-4">Official Admissions Acknowledgment</div>
-            <h3 class="fs-1_4 text-navy-900">Northstar University</h3>
+            <h3 class="fs-1_4 text-navy-900">AdmitShield</h3>
           </div>
           <div id="receiptStatusBadge" class="badge badge-success">
             <span class="badge-dot"></span> Cleared
@@ -975,7 +926,7 @@
 
         <div class="text-center mb-24">
           <div class="fs-0_8 text-muted mb-6">Official Application Reference Code</div>
-          <div class="receipt-ref" id="receiptRefCode">CAP-20260921-XXXXXX</div>
+          <div class="receipt-ref" id="receiptRefCode">—</div>
           <div class="mt-8">
             <button class="btn btn-ghost btn-sm" id="copyRefBtn">
               <svg class="w-14px h-14px" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" /></svg>
@@ -1026,9 +977,9 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <h4>Northstar University</h4>
+          <h4>AdmitShield</h4>
           <p class="fs-0_875 lh-1_6 maxw-320">
-            A premier institution chartered for academic distinction, high-impact scientific research, and ethical leadership in technology and society.
+            A secure college admissions portal with automated security screening, real-time application tracking, and AI-powered fraud detection.
           </p>
           <div class="mt-18 fs-0_8 text-faint-on-dark">
             Campus: 1000 University Parkway, Cambridge, MA 02138
@@ -1067,7 +1018,7 @@
       </div>
 
       <div class="footer-bottom">
-        <div>&copy; 2026 Northstar University Admissions Directorate. All rights reserved.</div>
+        <div>&copy; 2026 AdmitShield. All rights reserved.</div>
         <div class="flex items-center gap-4">
           <span>Protected by AdmitShield</span>
           <span>•</span>
