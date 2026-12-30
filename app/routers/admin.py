@@ -11,6 +11,7 @@ from ..config import settings
 from ..database import get_db
 from ..ml_agent import status as ai_status
 from ..ml_agent import train as train_ai
+from ..ml_lifecycle import rescore_unscored
 from ..models import ActivityLog, Application
 from ..reports import daily_csv, summary, weekly_trend_png
 from ..schemas import ChatMessageIn, OverrideIn
@@ -118,7 +119,10 @@ def agent_status(_admin: str = Depends(require_admin), db: Session = Depends(get
 
 @router.post("/v1/admin/ai/train")
 def train_agent(_admin: str = Depends(require_admin), db: Session = Depends(get_db)):
-    return train_ai(db)
+    result = train_ai(db)
+    if result.get("trained"):
+        result["rescored"] = rescore_unscored(db)
+    return result
 
 
 @router.get("/v1/admin/ai/xgboost/status")
@@ -128,7 +132,10 @@ def xgboost_status(_admin: str = Depends(require_admin)):
 
 @router.post("/v1/admin/ai/xgboost/train")
 def train_xgboost(_admin: str = Depends(require_admin), db: Session = Depends(get_db)):
-    return xgb_train(db)
+    result = xgb_train(db)
+    if result.get("trained"):
+        result["rescored"] = rescore_unscored(db)
+    return result
 
 
 @router.get("/v1/admin/chatbot-status")

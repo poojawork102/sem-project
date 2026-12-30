@@ -136,3 +136,35 @@ def test_ip_below_limit_still_explains_its_score(api, db_factory):
         db.commit()
         score, reasons = analyse_submission(db, "Mia Roy", "mia@e.com", "8.8.8.8", phone="", date_of_birth="", statement="")
     assert score > 0 and any("adds" in r and "points" in r for r in reasons), (score, reasons)
+
+
+def test_models_train_automatically_and_old_records_are_rescored(api, admin_headers, db_factory):
+    """Fresh deployment: no manual 'Train' click needed, and earlier records are not left 'skipped'."""
+    base = datetime.now(timezone.utc) - timedelta(days=1)
+    with db_factory() as db:
+        for i in range(34):  # enough approved rows for both models, created BEFORE any model exists
+            row = add_app(db, name=f"Student Number{i}", email=f"s{i}@example.com", phone=f"90000000{i:02d}", dob=f"2004-01-{i % 28 + 1:02d}", statement=f"Unique statement number {i} about my goals {i * 7919}", at=base + timedelta(minutes=i))
+            if i % 9 == 0:
+                row.status = "block"  # XGBoost needs at least two classes to learn from
+            db.add(ActivityLog(application_id=row.id, full_name=row.full_name, email=row.email, ip_address=row.ip_address,
+                               risk_score=1.0, ai_status="not_trained", suggested_action=row.status, final_action=row.status, reasons=[],
+                               reasoning_chain=[{"agent": "RuleEngine", "verdict": "pass", "detail": "x"},
+                                                {"agent": "IsolationForest", "verdict": "not_trained", "detail": "Model not trained yet — skipped"},
+                                                {"agent": "XGBoost", "verdict": "skipped", "detail": "Model not trained yet — skipped"},
+                                                {"agent": "DecisionAggregator", "verdict": "allow", "detail": "d"}], created_at=row.submitted_at))
+        db.commit()
+    assert not ml_agent.MODEL_PATH.exists()
+    body = {"full_name": "Asha Verma", "email": "asha@example.com", "phone": "9999999999", "program": "BTech CSE",
+            "date_of_birth": "2005-01-01", "city": "Pune", "statement": STATEMENT}
+    assert api.post("/v1/portal/applications", json=body).status_code == 200
+    assert ml_agent.MODEL_PATH.exists() and xgboost_agent.MODEL_PATH.exists()  # trained by itself
+    with db_factory() as db:
+        logs = db.query(ActivityLog).all()
+        assert all(log.ai_anomaly_score is not None and log.xgb_prediction for log in logs)
+        assert all(log.final_action == db.get(Application, log.application_id).status and log.risk_score == 1.0 for log in logs[:-1])  # decisions untouched
+        old = logs[0]
+        steps = {s["agent"]: s for s in old.reasoning_chain}
+        assert steps["IsolationForest"]["verdict"] in ("normal", "anomaly")
+        assert "decision unchanged" in steps["XGBoost"]["detail"]
+        newest = logs[-1]
+        assert {s["agent"]: s["verdict"] for s in newest.reasoning_chain}["XGBoost"] != "skipped"

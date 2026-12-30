@@ -12,6 +12,7 @@ from .config import settings as _cfg
 from .detector import analyse_submission, choose_action
 from .features import payload_fields
 from .ml_agent import assess as assess_ai
+from .ml_lifecycle import ensure_models, ml_steps
 from .models import Action, ActivityLog, Application
 from .schemas import MAX_PAYLOAD_BYTES, AgentStep, DecisionOut, SubmissionIn
 from .xgboost_agent import predict as xgb_predict
@@ -42,6 +43,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
     program = str(data.payload.get("program", ""))
     # ML scores are supplementary and do not affect the limits, so they run outside the lock.
     phone, dob, statement = payload_fields(data.payload)
+    ensure_models(db)  # trains automatically once enough data exists (and re-scores older rows)
     ai_score, agent_status = assess_ai(db, data.full_name, str(data.email), data.ip_address, payload_bytes, at, phone, dob, statement)
     xgb_pred, xgb_conf = xgb_predict(db, data.full_name, str(data.email), data.ip_address, payload_bytes, program, at, phone, dob, statement)
     reference_code = f"CAP-{now:%Y%m%d}-{secrets.token_hex(3).upper()}"
@@ -75,16 +77,7 @@ def process_submission(data: SubmissionIn, db: Session, at: datetime | None = No
                 verdict="block" if score >= _cfg.high_risk_threshold else ("flag" if score >= _cfg.captcha_threshold else "pass"),
                 detail=f"Risk score {score}/100 from {len(signals)} signal(s): {'; '.join(signals)}" if signals else f"Risk score {score}/100 - no suspicious signals detected",
             ),
-            AgentStep(
-                agent="IsolationForest",
-                verdict=agent_status,
-                detail=f"Anomaly score {ai_score:.1f}/100 — {'outlier detected in submission pattern' if agent_status == 'anomaly' else 'submission pattern within normal range'}" if ai_score is not None else "Model not trained yet — skipped",
-            ),
-            AgentStep(
-                agent="XGBoost",
-                verdict=xgb_pred or "skipped",
-                detail=f"Classified as '{xgb_pred}' with {xgb_conf:.1f}% confidence" if xgb_pred else "Model not trained yet — skipped",
-            ),
+            *ml_steps(ai_score, agent_status, xgb_pred, xgb_conf),
             AgentStep(
                 agent="DecisionAggregator",
                 verdict=action,
